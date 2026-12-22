@@ -79,11 +79,9 @@ fn probe(only_list: bool) -> Result<String, String> {
             .join("|"));
     }
     if pairs.len() > 1 {
-        return Err("Найдено несколько MIDI-пар. Оставьте один FM-1.".into());
+        return Err("@deck:multiple".into());
     }
-    let (ip, op, _) = pairs
-        .pop()
-        .ok_or("Подключите FM-1 по USB и включите питание")?;
+    let (ip, op, _) = pairs.pop().ok_or("@deck:connect")?;
     let (tx, rx) = mpsc::channel();
     let _input = i
         .connect(
@@ -105,7 +103,7 @@ fn probe(only_list: bool) -> Result<String, String> {
             return Ok(id);
         }
     }
-    Err("MIDI-порт найден, FM-1 не ответил".into())
+    Err("@deck:noReply".into())
 }
 #[tauri::command]
 async fn detect(list: bool) -> Result<String, String> {
@@ -156,7 +154,7 @@ async fn catalog(app: tauri::AppHandle, refresh: bool) -> Result<String, String>
             .map_err(|e| e.to_string())?;
         let s = String::from_utf8(response.stdout).map_err(|e| e.to_string())?;
         if !response.status.success() || !valid(&s) {
-            return Err("Нет обновления. Открыта локальная копия.".to_string());
+            return Err("@deck:offline".to_string());
         }
         let tmp = dir.join("catalog.tmp");
         fs::write(&tmp, &s)
@@ -172,7 +170,7 @@ fn check(raw: &[u8], f: &Value) -> Result<String, String> {
         || raw.len() > 16000000
         || raw.len().to_string() != f["size"].as_str().unwrap_or(&f["size"].to_string())
     {
-        return Err("Размер файла не совпадает".into());
+        return Err("@deck:sizeError".into());
     }
     let name: String = (0..20)
         .filter(|i| raw[i * 48 + 47] != 125)
@@ -182,37 +180,15 @@ fn check(raw: &[u8], f: &Value) -> Result<String, String> {
         || name != f["product"]
         || format!("{:x}", Sha256::digest(raw)) != f["sha256"]
     {
-        return Err("Модель или SHA-256 не совпадает с релизом".into());
+        return Err("@deck:hashError".into());
     }
-    Ok(format!(
-        "{} · Размер и SHA-256 совпали. Файл проверен локально.",
-        name
-    ))
-}
-#[tauri::command]
-fn verify(app: tauri::AppHandle, request: tauri::ipc::Request<'_>) -> Result<String, String> {
-    let id = request
-        .headers()
-        .get("x-deck-id")
-        .and_then(|v| v.to_str().ok())
-        .ok_or("Нет ID")?;
-    let tauri::ipc::InvokeBody::Raw(raw) = request.body() else {
-        return Err("Ошибка файла".into());
-    };
-    let c: Value = serde_json::from_str(&cached(&app)).map_err(|e| e.to_string())?;
-    check(
-        raw,
-        c["firmwares"]
-            .as_array()
-            .and_then(|a| a.iter().find(|f| f["id"] == id))
-            .ok_or("Релиз отсутствует")?,
-    )
+    Ok(format!("{} · @deck:fileOK", name))
 }
 #[tauri::command]
 async fn external(app: tauri::AppHandle, url: String) -> Result<(), String> {
     let u = tauri::Url::parse(&url).map_err(|e| e.to_string())?;
     if u.scheme() != "https" || u.host_str().is_none() {
-        return Err("Только HTTPS".into());
+        return Err("@deck:https".into());
     }
     let title = format!("FM-1 Deck   /   {}", u.host_str().unwrap());
     if let Some(w) = app.get_webview_window("preview") {
@@ -244,7 +220,7 @@ fn fetch(url: &str, limit: &str) -> Result<Vec<u8>, String> {
         .output()
         .map_err(|e| e.to_string())?;
     if !response.status.success() {
-        return Err("Источник недоступен".into());
+        return Err("@deck:unavailable".into());
     }
     Ok(response.stdout)
 }
@@ -264,7 +240,7 @@ async fn editor(app: tauri::AppHandle, refresh: bool) -> Result<String, String> 
             || !html.contains("firmware-title-link")
             || !html.contains("</html>")
         {
-            return Err("Изменился формат FM1 Editor".into());
+            return Err("@deck:formatChanged".into());
         }
         fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
         let tmp = dir.join("editor.tmp");
@@ -283,7 +259,7 @@ async fn artwork(app: tauri::AppHandle, url: String) -> Result<tauri::ipc::Respo
         || url.starts_with("https://fm1-editor.com/assets/"))
         || url.contains("..")
     {
-        return Err("Адрес изображения".into());
+        return Err("@deck:imageAddress".into());
     }
     let dir = app
         .path()
@@ -300,7 +276,7 @@ async fn artwork(app: tauri::AppHandle, url: String) -> Result<tauri::ipc::Respo
             && !bytes.starts_with(b"\x89PNG")
             && !bytes.starts_with(&[255, 216])
         {
-            return Err("Формат".into());
+            return Err("@deck:format".into());
         }
         if fs::create_dir_all(&dir).is_ok() {
             let tmp = path.with_extension("tmp");
@@ -313,15 +289,65 @@ async fn artwork(app: tauri::AppHandle, url: String) -> Result<tauri::ipc::Respo
     .await
     .map_err(|e| e.to_string())?
 }
+// Linux message locale. Resolve on each launch so System follows desktop changes.
+fn resolve_locale(get: impl Fn(&str) -> Option<String>) -> &'static str {
+    let locale = ["LC_ALL", "LC_MESSAGES", "LANG"]
+        .into_iter()
+        .filter_map(&get)
+        .find(|v| !v.is_empty())
+        .unwrap_or_default();
+    let primary = |s: &str| {
+        s.split(['.', '@', '-', '_'])
+            .next()
+            .unwrap_or("")
+            .to_ascii_lowercase()
+    };
+    if matches!(primary(&locale).as_str(), "c" | "posix") {
+        return "en";
+    }
+    let preferences = get("LANGUAGE").unwrap_or_default();
+    for name in preferences
+        .split(':')
+        .chain(std::iter::once(locale.as_str()))
+    {
+        match primary(name).as_str() {
+            "ru" => return "ru",
+            "en" | "c" | "posix" => return "en",
+            _ => (),
+        }
+    }
+    "en"
+}
+#[tauri::command]
+fn system_language() -> &'static str {
+    resolve_locale(|name| std::env::var(name).ok())
+}
+#[test]
+fn message_locale() {
+    let resolve = |env: &[(&str, &str)]| {
+        resolve_locale(|key| env.iter().find(|p| p.0 == key).map(|p| p.1.to_string()))
+    };
+    assert_eq!(resolve(&[("LANG", "ru_RU.UTF-8")]), "ru");
+    assert_eq!(
+        resolve(&[("LANG", "en_US.UTF-8"), ("LC_MESSAGES", "ru-KZ")]),
+        "ru"
+    );
+    assert_eq!(resolve(&[("LANG", "ru_RU"), ("LC_ALL", "C.UTF-8")]), "en");
+    assert_eq!(resolve(&[("LANG", "de_DE"), ("LANGUAGE", "ru:en")]), "ru");
+    assert_eq!(resolve(&[("LANG", "es_ES.UTF-8")]), "en");
+    assert_eq!(resolve(&[]), "en");
+}
+
 fn main() {
     if std::env::args().any(|a| a == "--compat") {
         std::env::set_var("WEBKIT_DISABLE_DMABUF_RENDERER", "1");
     }
     let commands: Box<dyn Fn(tauri::ipc::Invoke<tauri::Wry>) -> bool + Send + Sync> =
         Box::new(tauri::generate_handler![
+            system_language,
             catalog,
             detect,
-            verify,
+            portal::prepare_file,
             external,
             editor,
             artwork,

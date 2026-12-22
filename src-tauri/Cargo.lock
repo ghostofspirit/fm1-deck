@@ -828,8 +828,9 @@ dependencies = [
 
 [[package]]
 name = "fm1-deck"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
+ "flate2",
  "libc",
  "midir",
  "serde_json",

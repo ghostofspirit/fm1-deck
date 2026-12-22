@@ -1,7 +1,7 @@
 %global __brp_strip %{nil}
 %global debug_package %{nil}
 Name: fm1-deck
-Version: 0.3.0
+Version: 0.4.0
 Release: 1%{?dist}
 Summary: Firmware catalog and MIDI identification for the M-VAVE FM-1
 License: GPL-3.0-only AND CC-BY-4.0
@@ -30,5 +30,5 @@ cp -a bin share %{buildroot}%{_prefix}/
 %doc %{_datadir}/doc/fm1-deck
 
 %changelog
-* Tue Dec 22 2026 ghostofspirit <91846874+ghostofspirit@users.noreply.github.com> - 0.3.0-1
-- First packaged release with experimental portal installation
+* Tue Dec 22 2026 ghostofspirit <91846874+ghostofspirit@users.noreply.github.com> - 0.4.0-1
+- Add factory releases, local installation, language settings and themes

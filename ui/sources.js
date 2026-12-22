@@ -41,7 +41,7 @@ function parseEditor(html){
    what:txt('.firmware-blurb'),card:photo?.startsWith('/assets/')?'https://fm1-editor.com'+photo:null,
    page:'https://fm1-editor.com/firmware/#'+encodeURIComponent(a.id),editorOnly:true});
  }
- if(!rows.length)throw Error('Не удалось прочитать FM1 Editor');
+ if(!rows.length)throw Error(t('editorParse'));
  return rows;
 }
 function enrich(rows,hub){

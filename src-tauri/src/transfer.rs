@@ -49,7 +49,7 @@ pub fn selected() -> Res<Port> {
     let mut ps = ports();
     ps.retain(|p| fs::read_to_string(p.usb.join("product")).is_ok_and(|s| candidate(&s)));
     if ps.len() != 1 {
-        return Err("Подключите один FM-1 в обычном режиме и повторите подготовку.".into());
+        return Err("@deck:normal".into());
     }
     Ok(ps.remove(0))
 }
@@ -64,9 +64,9 @@ fn open(p: &Port) -> Res<Midi> {
         .write(true)
         .custom_flags(libc::O_NONBLOCK)
         .open(&p.path)
-        .map_err(|e| format!("Порт MIDI недоступен. Закройте другие MIDI-программы. {e}"))?;
+        .map_err(|e| format!("@deck:portBusy {e}"))?;
     if !ports().contains(p) {
-        return Err("Подключение изменилось.".into());
+        return Err("@deck:connectionChanged".into());
     }
     Ok(Midi(f))
 }
@@ -75,7 +75,7 @@ impl Wire for Midi {
         let end = Instant::now() + Duration::from_secs(3);
         while !b.is_empty() {
             match self.0.write(b) {
-                Ok(0) => return Err("Порт закрыт".into()),
+                Ok(0) => return Err("@deck:closed".into()),
                 Ok(n) => b = &b[n..],
                 Err(e) if e.kind() == ErrorKind::WouldBlock && Instant::now() < end => {
                     sleep(Duration::from_millis(2))
@@ -91,7 +91,7 @@ impl Wire for Midi {
         let mut b = [0];
         while Instant::now() < end {
             match self.0.read(&mut b) {
-                Ok(0) => return Err("MIDI отключён".into()),
+                Ok(0) => return Err("@deck:disconnected".into()),
                 Ok(_) => match b[0] {
                     240 => {
                         v.clear();
@@ -109,7 +109,7 @@ impl Wire for Midi {
                 Err(e) => return Err(e.to_string()),
             }
         }
-        Err("Истекло время ожидания ответа MIDI.".into())
+        Err("@deck:timeout".into())
     }
 }
 fn ask(m: &mut impl Wire, q: &[u8]) -> Res<String> {
@@ -121,7 +121,7 @@ fn ask(m: &mut impl Wire, q: &[u8]) -> Res<String> {
             return Ok(id);
         }
     }
-    Err("Нет идентификатора FM-1".into())
+    Err("@deck:noIdentity".into())
 }
 fn handshake(m: &mut impl Wire) -> Res<String> {
     let id = ask(m, QUERY)?;
@@ -138,7 +138,7 @@ pub fn inspect() -> Res<(Port, String)> {
     let port = selected()?;
     let id = handshake(&mut open(&port)?)?;
     if !id.starts_with("FM-1_") {
-        return Err("Нужен FM-1 в обычном режиме".into());
+        return Err("@deck:normalMode".into());
     }
     Ok((port, id))
 }
@@ -202,31 +202,31 @@ fn serve(m: &mut impl Wire, img: &[u8], finish: u32, report: &impl Fn(String)) -
         };
         if addr == FIRST || addr == LAST {
             if addr != finish || count == 0 {
-                return Err("Неожиданный ответ загрузчика".into());
+                return Err("@deck:unexpected".into());
             }
             m.send(&reply(addr, b"success\0", 0))?;
             return Ok(());
         }
         let start = addr as usize;
         if n == 0 || n > 512 || start + n > img.len() {
-            return Err("Запрос за пределами образа".into());
+            return Err("@deck:range".into());
         }
         sleep(Duration::from_millis(10));
         m.send(&reply(addr, &img[start..start + n], flags))?;
         count += 1;
         if count == 1 || count % 10 == 0 {
             report(format!(
-                "{} · блоков передано: {count}",
+                "{} · @deck:blocks: {count}",
                 if first {
-                    "Проверка устройством"
+                    "@deck:deviceCheck"
                 } else {
-                    "Запись"
+                    "@deck:writing"
                 }
             ))
         }
         until = Instant::now() + idle;
     }
-    Err("Нет ответа FM-1".into())
+    Err("@deck:silent".into())
 }
 fn reconnect(port: &Port, loader: bool, expected: &str) -> Res<Midi> {
     let end = Instant::now() + Duration::from_secs(50);
@@ -244,9 +244,9 @@ fn reconnect(port: &Port, loader: bool, expected: &str) -> Res<Midi> {
         sleep(Duration::from_millis(750));
     }
     Err(if loader {
-        "Загрузчик FM-1 не ответил"
+        "@deck:loaderTimeout"
     } else {
-        "После перезапуска не получен ожидаемый идентификатор"
+        "@deck:mismatch"
     }
     .into())
 }
@@ -259,24 +259,24 @@ pub fn install(
 ) -> Res<()> {
     let img = image(raw);
     if &selected()? != port {
-        return Err("Устройство изменилось".into());
+        return Err("@deck:deviceChanged".into());
     }
     let mut device = open(port)?;
     if handshake(&mut device)? != before {
-        return Err("Изменилась текущая прошивка".into());
+        return Err("@deck:firmwareChanged".into());
     }
-    report("Подготовка FM-1".into());
+    report("@deck:preparingDevice".into());
     device.send(UPGRADE)?;
     sleep(Duration::from_secs(2));
     serve(&mut device, &img, FIRST, &report)?;
     drop(device);
-    report("Ожидание загрузчика".into());
+    report("@deck:waitingLoader".into());
     let mut loader = reconnect(port, true, product)?;
     loader.send(UPGRADE)?;
     sleep(Duration::from_secs(2));
     serve(&mut loader, &img, LAST, &report)?;
     drop(loader);
-    report("Проверка после перезапуска".into());
+    report("@deck:reboot".into());
     reconnect(port, false, product)?;
     Ok(())
 }

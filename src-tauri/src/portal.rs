@@ -26,7 +26,7 @@ impl Drop for Guard {
     }
 }
 pub fn lock() -> Result<std::sync::MutexGuard<'static, ()>, String> {
-    MIDI.try_lock().map_err(|_| "MIDI занят".into())
+    MIDI.try_lock().map_err(|_| "@deck:busy".into())
 }
 fn package(f: &Value) -> Result<String, String> {
     let pkg = f["pkg"].as_str().unwrap_or_default();
@@ -57,48 +57,243 @@ fn package(f: &Value) -> Result<String, String> {
             .as_str()
             .is_some_and(|s| s.len() == 64 && s.bytes().all(|b| b.is_ascii_hexdigit()))
     {
-        return Err("Нет поддерживаемого стабильного пакета .fwsc для этой версии.".into());
+        return Err("@deck:noPackage".into());
     }
     Ok(format!("https://thefirmwarehub.com/{pkg}"))
 }
-fn download(id: &str, digest: &str, version: &str) -> Result<(Value, Vec<u8>), String> {
+fn download(
+    id: &str,
+    digest: &str,
+    version: &str,
+    progress: &tauri::ipc::Channel<String>,
+) -> Result<(Value, Vec<u8>), String> {
     let raw = fetch("https://thefirmwarehub.com/catalog.json", "12000000")?;
     let c: Value = serde_json::from_slice(&raw).map_err(|e| e.to_string())?;
     let mut rows = c["firmwares"]
         .as_array()
-        .ok_or("Ошибка каталога")?
+        .ok_or("@deck:catalogError")?
         .iter()
         .filter(|f| f["id"] == id);
-    let f = rows.next().ok_or("Релиз отсутствует")?;
+    let f = rows.next().ok_or("@deck:missing")?;
     if rows.next().is_some() || f["sha256"] != digest || f["version"] != version {
-        return Err("Релиз изменился. Обновите Firmware Hub и выберите версию заново.".into());
+        return Err("@deck:changed".into());
     }
+    let _ = progress.send("download".into());
     let bytes = fetch(&package(f)?, "16000000")?;
-    check(&bytes, f)?;
     Ok((f.clone(), bytes))
 }
+// Fixed identifiers and checksums, never mirrored firmware. The vendor URL is mutable.
+const STOCK: [(&str, &str, usize, &str, &str); 3] = [
+    (
+        "stock16",
+        "FM-1_016",
+        718196,
+        "d017fb65e70aca97ee29d944470c3515a74581df5c0576bf70de917c7b2b61d5",
+        "https://yms-file-store.oss-cn-hongkong.aliyuncs.com/software/firmware/FM-1.fwsc",
+    ),
+    (
+        "stock15",
+        "FM-1_015",
+        699956,
+        "db1642b2b6fa5c2cccb11ffd13878068bb28601678d3644049f99dc40e7edb8a",
+        "https://thefirmwarehub.com/fw/mvave/FM-1_015.fwsc",
+    ),
+    (
+        "stock14",
+        "FM-1_014",
+        704052,
+        "a1adca99b1f9823ff2873292be74877a7a14ca0846fca3d25a23aba2750162d3",
+        "https://community.m-vave.com/bbs/api/software?file=FM1.zip",
+    ),
+];
+fn factory(id: &str) -> Option<(Value, &'static str)> {
+    let &(key, product, size, digest, url) = STOCK.iter().find(|row| row.0 == id)?;
+    Some((
+        serde_json::json!({"id":key,"name":"M-VAVE FM-1","version":format!("V{}",&key[5..]),"product":product,"size":size,"sha256":digest}),
+        url,
+    ))
+}
+
+// The July vendor ZIP stores the V14 package as a resource in its Windows
+// updater. Read the relevant ZIP member in memory. Never execute the updater.
+// If the format changes, fail closed. Only the exact pinned file is accepted.
+fn extract_v14(prefix: &[u8]) -> Result<Vec<u8>, String> {
+    use std::io::Read;
+    const MEMBER: &[u8] = b"M-UPGRADE-FM1/M-UPGRADE-FM1.exe";
+    let bad = "@deck:archiveChanged";
+    let header = prefix
+        .windows(MEMBER.len())
+        .position(|v| v == MEMBER)
+        .and_then(|i| i.checked_sub(30))
+        .ok_or(bad)?;
+    let zip = &prefix[header..];
+    if &zip[..4] != b"PK\x03\x04" || zip[8..10] != [8, 0] || zip[6] & 1 != 0 {
+        return Err(bad.into());
+    }
+    let start = 30
+        + u16::from_le_bytes([zip[26], zip[27]]) as usize
+        + u16::from_le_bytes([zip[28], zip[29]]) as usize;
+    let compressed = zip.get(start..).ok_or(bad)?;
+    let mut member = Vec::new();
+    flate2::read::DeflateDecoder::new(compressed)
+        .take(2_000_000)
+        .read_to_end(&mut member)
+        .map_err(|_| bad)?;
+    let (f, _) = factory("stock14").unwrap();
+    let size = f["size"].as_u64().unwrap() as usize;
+    let tag = (size as u32).to_be_bytes();
+    for (pos, _) in member
+        .windows(4)
+        .enumerate()
+        .filter(|(_, b)| *b == tag)
+        .take(32)
+    {
+        if let Some(raw) = member.get(pos + 4..pos + 4 + size) {
+            if check(raw, &f).is_ok() {
+                return Ok(raw.to_vec());
+            }
+        }
+    }
+    Err(bad.into())
+}
+fn fetch_v14(url: &str, progress: &tauri::ipc::Channel<String>) -> Result<Vec<u8>, String> {
+    use std::{io::Read, process::Stdio};
+    const LIMIT: usize = 4 * 1024 * 1024;
+    let mut child = Command::new("curl")
+        .args(["-q", "-fsS", "--max-time", "150", url])
+        .stdout(Stdio::piped())
+        .spawn()
+        .map_err(|e| e.to_string())?;
+    let mut data = Vec::with_capacity(LIMIT);
+    let mut buf = [0; 32768];
+    if let Some(mut out) = child.stdout.take() {
+        while data.len() < LIMIT {
+            let Ok(n) = out.read(&mut buf) else { break };
+            if n == 0 {
+                break;
+            }
+            data.extend_from_slice(&buf[..n]);
+            if data.len() / 131072 != (data.len() - n) / 131072 {
+                let _ = progress.send(format!("archive:{}", data.len().min(LIMIT)));
+            }
+        }
+    }
+    let _ = child.kill();
+    let _ = child.wait();
+    if data.is_empty() {
+        return Err("@deck:unavailable".into());
+    }
+    extract_v14(&data)
+}
+
+fn local_match(c: &Value, id: &str, digest: &str) -> Result<Value, String> {
+    for (key, _, _, hash, _) in STOCK {
+        if hash == digest && (id.is_empty() || key == id) {
+            return Ok(factory(key).unwrap().0);
+        }
+    }
+    let rows = c["firmwares"].as_array().ok_or("@deck:catalogError")?;
+    let mut found = rows.iter().filter(|f| {
+        f["sha256"] == digest
+            && (id.is_empty() || f["id"] == id)
+            && f["devices"]
+                .as_array()
+                .is_some_and(|ds| ds.iter().any(|d| d == "m-vave-fm-1"))
+    });
+    let first = found.next().ok_or(if id.is_empty() {
+        "@deck:unknown"
+    } else {
+        "@deck:wrongFile"
+    })?;
+    if found.next().is_some() {
+        return Err("@deck:ambiguous".into());
+    }
+    Ok(first.clone())
+}
+
+fn stage(f: Value, bytes: Vec<u8>, stock: bool) -> Result<Value, String> {
+    check(&bytes, &f)?;
+    let product = f["product"].as_str().ok_or("@deck:hashError")?.to_owned();
+    let mut summary = serde_json::json!({"product":product,"name":f["name"],"version":f["version"],"size":bytes.len()});
+    let _lock = lock()?;
+    *READY.lock().unwrap() = None;
+    if !stock && package(&f).is_err() {
+        summary["issue"] = "@deck:noPackage".into();
+        return Ok(summary);
+    }
+    let (port, before) = match transfer::inspect() {
+        Ok(pair) => pair,
+        Err(reason) => {
+            summary["issue"] = reason.into();
+            return Ok(summary);
+        }
+    };
+    let ticket = NEXT.fetch_add(1, Ordering::SeqCst);
+    summary["stock"] = stock.into();
+    summary["legacy"] = (stock && product == "FM-1_014").into();
+    summary["before"] = before.clone().into();
+    summary["ticket"] = ticket.into();
+    *READY.lock().unwrap() = Some(Prepared {
+        ticket,
+        created: Instant::now(),
+        port,
+        before,
+        product,
+        bytes,
+    });
+    Ok(summary)
+}
+
 #[tauri::command]
-pub async fn prepare(id: String, digest: String, version: String) -> Result<Value, String> {
+pub async fn prepare(
+    id: String,
+    digest: String,
+    version: String,
+    progress: tauri::ipc::Channel<String>,
+) -> Result<Value, String> {
     tauri::async_runtime::spawn_blocking(move || {
-        let ticket = NEXT.fetch_add(1, Ordering::SeqCst);
-        *READY.lock().unwrap() = None;
-        let (f, bytes) = download(&id, &digest, &version)?;
-        let _lock = lock()?;
-        let (port, before) = transfer::inspect()?;
-        let product = f["product"].as_str().unwrap().to_string();
-        let summary = serde_json::json!({
-        "ticket":ticket,"before":before,"product":product,
-        "name":f["name"],"version":f["version"],"size":bytes.len()
-        });
-        *READY.lock().unwrap() = Some(Prepared {
-            ticket,
-            created: Instant::now(),
-            port,
-            before,
-            product,
-            bytes,
-        });
-        Ok(summary)
+        let (f, bytes, stock) = if let Some((f, url)) = factory(&id) {
+            let _ = progress.send("download".into());
+            let bytes = if id == "stock14" {
+                fetch_v14(url, &progress)?
+            } else {
+                fetch(url, "16000000")?
+            };
+            (f, bytes, true)
+        } else {
+            let (f, bytes) = download(&id, &digest, &version, &progress)?;
+            (f, bytes, false)
+        };
+        let _ = progress.send("verify".into());
+        stage(f, bytes, stock)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+#[tauri::command]
+pub async fn prepare_file(
+    app: tauri::AppHandle,
+    request: tauri::ipc::Request<'_>,
+) -> Result<Value, String> {
+    let id = request
+        .headers()
+        .get("x-deck-id")
+        .and_then(|v| v.to_str().ok())
+        .ok_or("@deck:noId")?
+        .to_owned();
+    let tauri::ipc::InvokeBody::Raw(raw) = request.body() else {
+        return Err("@deck:fileError".into());
+    };
+    if !(960..=16000000).contains(&raw.len()) {
+        return Err("@deck:sizeError".into());
+    }
+    let bytes = raw.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let c: Value = serde_json::from_str(&cached(&app)).map_err(|e| e.to_string())?;
+        let digest = format!("{:x}", Sha256::digest(&bytes));
+        let f = local_match(&c, &id, &digest)?;
+        let stock = STOCK.iter().any(|row| row.3 == digest);
+        stage(f, bytes, stock)
     })
     .await
     .map_err(|e| e.to_string())?
@@ -107,16 +302,18 @@ pub async fn prepare(id: String, digest: String, version: String) -> Result<Valu
 pub async fn install(
     ticket: u64,
     confirmation: String,
+    legacy_confirmed: bool,
     progress: tauri::ipc::Channel<String>,
 ) -> Result<String, String> {
     tauri::async_runtime::spawn_blocking(move || {
         let _lock = lock()?;
-        let job = READY.lock().unwrap().take().ok_or("Повторите подготовку")?;
-        if job.ticket != ticket
+        let job = READY.lock().unwrap().take().ok_or("@deck:again")?;
+        if (job.product == "FM-1_014" && !legacy_confirmed)
+            || job.ticket != ticket
             || job.created.elapsed() > Duration::from_secs(300)
-            || confirmation != "ПРОШИТЬ"
+            || !matches!(confirmation.as_str(), "ПРОШИТЬ" | "FLASH")
         {
-            return Err("Подтверждение устарело. Повторите подготовку.".into());
+            return Err("@deck:expired".into());
         }
         ACTIVE.store(true, Ordering::SeqCst);
         let _guard = Guard;
@@ -155,5 +352,36 @@ mod tests {
         let mut bad = f.clone();
         bad["beta"] = true.into();
         assert!(package(&bad).is_err())
+    }
+}
+
+#[test]
+fn local_release_binding() {
+    let c: Value = serde_json::from_str(SNAP).unwrap();
+    let stock = local_match(&c, "", STOCK[0].3).unwrap();
+    assert_eq!(stock["product"], "FM-1_016");
+    assert!(local_match(&c, "stock15", STOCK[0].3).is_err());
+    assert_eq!(
+        factory("stock15").unwrap().0["sha256"],
+        c["stock"]["sha256"]
+    );
+    assert!(local_match(&c, "", "not-a-digest").is_err());
+    let f = c["firmwares"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|f| f["id"] == "felucca")
+        .unwrap();
+    let digest = f["sha256"].as_str().unwrap();
+    assert_eq!(local_match(&c, "", digest).unwrap()["id"], "felucca");
+    assert!(local_match(&c, "sloop", digest).is_err());
+    let dup = serde_json::json!({"firmwares":[f,f]});
+    assert!(local_match(&dup, "", digest).is_err());
+}
+
+#[test]
+fn invalid_stock_archive() {
+    for bytes in [&b""[..], &b"M-UPGRADE-FM1/M-UPGRADE-FM1.exe"[..], &[0; 400]] {
+        assert!(extract_v14(bytes).is_err());
     }
 }

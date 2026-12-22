@@ -1,58 +1,53 @@
 # FM-1 Deck
 
-Каталоги прошивок и онлайн-демо для синтезатора M-VAVE FM-1 в одном приложении для Linux. Интерфейс на русском языке. Названия и описания прошивок сохранены на языке авторов.
+**English** · [Русский](README.ru.md)
 
-**[Скачать RPM или Flatpak для x86_64](https://github.com/ghostofspirit/fm1-deck/releases/latest)**
+Browse firmware, play online demos and identify an M-VAVE FM-1 over USB MIDI on Linux. Deck combines The Firmware Hub and FM1 Editor in a desktop app built with Rust and Tauri.
 
-## Возможности
+**[Download the latest RPM or Flatpak for x86_64](https://github.com/ghostofspirit/fm1-deck/releases/latest)**
 
-- Два каталога с поиском, фильтрами, избранным и сортировкой по установкам, звёздам GitHub и дате.
-- Онлайн-демо и эмулятор в отдельном окне Deck. Следующая ссылка заменяет страницу в этом окне.
-- Определение подключённого FM-1 по ответу на запрос идентификации MIDI SysEx.
-- Проверка размера, идентификатора модели и SHA-256 локального файла `.fwsc` по данным релиза.
+## Installation
 
-## Прямая установка с The Firmware Hub · экспериментальная
-
-1. Сохраните проекты и пресеты отдельно. Подключите один FM-1 по USB в обычном режиме, закройте другие программы, использующие MIDI.
-2. Выберите **Прошить → С портала**. Deck сверит выбранный релиз со свежими данными Hub, получит пакет в память и проверит размер, идентификатор модели и SHA-256. Если версия изменилась, обновите каталог и выберите её заново.
-3. Проверьте название и версию. Для записи введите **ПРОШИТЬ** и нажмите **Записать на FM-1**. Подтверждение действует пять минут. До этого момента приложение только запрашивает идентификатор устройства.
-4. Не закрывайте программу, не переводите компьютер в сон, не отключайте USB и питание. Deck показывает количество переданных блоков и ожидает идентификатор после перезапуска.
-
-**Запись на физическом синтезаторе пока не проверена.** Возможны потеря данных и необходимость восстановления. Нет автоматического резервного копирования и возобновления прерванной записи. Пакеты и контрольные суммы поступают из одного источника. Проверка целостности не гарантирует безопасность прошивки. Несколько проектов могут использовать одинаковый MIDI-идентификатор. Ответ после перезапуска не является проверкой содержимого памяти.
-
-Поддерживаются стабильные пакеты `.fwsc` для FM-1 с отметкой `chip=new` без специального загрузчика. Прошивки `.area`, бета-версии, восстановление из режима загрузчика и нестандартные USB-имена не поддерживаются. «Проверить файл» выполняет только локальную проверку.
-
-## Установка
-
-Выберите один формат. Скачайте соответствующий файл из [GitHub Releases](https://github.com/ghostofspirit/fm1-deck/releases/latest). Пакеты не подписаны. Для проверки целостности скачайте рядом файл `SHA256SUMS` и выполните `sha256sum --ignore-missing -c SHA256SUMS`.
+Choose one package. The packages are unsigned. Download SHA256SUMS alongside your package and run `sha256sum --ignore-missing -c SHA256SUMS` to check the download.
 
 ### Fedora 45 · RPM
 
 ```sh
-sudo dnf install ./fm1-deck-0.3.0-1.fc45.x86_64.rpm
+sudo dnf install ./fm1-deck-0.4.0-1.fc45.x86_64.rpm
 fm1-deck
 ```
 
 ### Flatpak · GNOME Platform 51
 
 ```sh
-flatpak install --user ./fm1-deck-0.3.0-x86_64.flatpak
+flatpak install --user ./fm1-deck-0.4.0-x86_64.flatpak
 flatpak run studio.serotoninja.fm1deck
 ```
 
-Для установки среды GNOME Platform может потребоваться Flathub. Пакет распространяется через GitHub Releases. У Flatpak отдельный профиль с собственным избранным и кэшем. Приложение использует сеть для каталогов и демо, звуковую подсистему для воспроизведения и ALSA MIDI, графическое ускорение и Wayland либо X11. Доступ ко всему домашнему каталогу не требуется.
+The runtime may require Flathub. Flatpak uses a separate profile for preferences, favorites and the catalog cache. Deck uses network access for catalogs and demos, the audio socket for sound and ALSA MIDI, GPU acceleration and Wayland or X11. For a blank window, try the launcher’s compatibility mode or append `--compat` to the launch command.
 
-## Первый запуск
+## Explore the catalogs
 
-Подключите один FM-1 по USB и включите питание. Если зелёный индикатор не появился, нажмите «Найти FM-1». Некоторые прошивки используют нестандартные имена MIDI-портов. При пустом окне выберите «Режим совместимости» в меню ярлыка или добавьте `--compat` к команде запуска.
+Search by author or firmware, filter by category, save favorites and sort by installs, GitHub stars or date. The Firmware Hub opens from a cached or bundled snapshot. FM1 Editor loads on first use. Refresh updates the selected catalog. Cover art is cached as you browse. Demos and the emulator run online in a separate Deck window.
 
-The Firmware Hub открывается из кэша или встроенного снимка. FM1 Editor загружается при первом обращении. Кнопка «Обновить» запрашивает свежие данные выбранного каталога. Обложки сохраняются по мере просмотра. Для демо и эмулятора нужен интернет.
+When repository and name match unambiguously, FM1 Editor entries can use Hub install counts and demos. File verification also requires matching versions. A dash means no data.
 
-При совпадении названия и однозначно определённого репозитория карточка FM1 Editor показывает установки и демо из The Firmware Hub. Для проверки файла также должна совпадать версия. Прочерк означает отсутствие данных.
+**Settings** follows the system message locale on each launch. Russian locales default to Russian, other locales to English. Override the language or preview any of 17 themes, including Nord. Save keeps your choices. Cancel or Escape restores the previous settings. Catalog descriptions retain their original language.
 
-## Сборка из исходников
+## Flashing · experimental
 
-Для Fedora 45 нужны Rust и Cargo с поддержкой зависимостей из Cargo.lock, компилятор C, библиотеки разработки GTK3, WebKitGTK 4.1 и ALSA. Для сборки обоих пакетов дополнительно нужны Flatpak с GNOME Platform 51, rpmbuild, desktop-file-validate и appstreamcli.
+**Physical flashing has not been tested.** Data loss or recovery may result. Back up your work before proceeding. Connect a single FM-1 in normal mode and close other MIDI apps. Deck cannot back up, resume an interrupted write or recover a device in bootloader mode.
+
+- **Flash** on a catalog tile opens the progress dialog and starts checking and downloading the release.
+- Open a detail card for **Flash from web** or **From file**. Local files must match the selected release.
+- **Flash from file** above the grid identifies a local file by SHA-256. If several releases match, choose the correct card. Unknown files are rejected.
+- **Factory firmware** offers V16 from [M-VAVE](https://www.m-vave.com/product?id=fm-1), V15 from The Firmware Hub pinned to the [vendor archive](https://github.com/m-vave/fm1_open/blob/main/sdk/firmware/FM-1_015.fwsc), and V14 read from the M-VAVE updater archive in memory without running the Windows program. Each version has a pinned digest, size and model identifier. Factory firmware can replace the bootloader. Confirm hardware compatibility before using V14. Skip V14 if unsure about your chip revision. See the [manufacturer's compatibility notice](https://forum.m-vave.com/topic/89).
+
+Review the target name and version. Type **FLASH** in English or **ПРОШИТЬ** in Russian and click the write button within five minutes. Until confirmation, Deck sends only identity queries. Keep power and USB connected, leave Deck open and prevent sleep. The progress bar shows stages. During transfer, Deck counts blocks and waits for the expected identifier on restart. Multiple projects can share an identifier. A matching reply does not verify the device's memory.
+
+Community installation supports stable FM-1 `.fwsc` releases marked `chip=new` without a special loader. Beta releases and `.area` files are unsupported. Community files and checksums come from the same source. Integrity checks do not guarantee safe firmware.
+
+## Build on Fedora 45
 
 ```sh
 sudo dnf install gcc cargo rust pkgconf-pkg-config gtk3-devel webkit2gtk4.1-devel alsa-lib-devel rpm-build flatpak desktop-file-utils appstream
@@ -61,11 +56,11 @@ cargo test --manifest-path src-tauri/Cargo.toml --locked
 ./packaging/build.sh
 ```
 
-Скрипт собирает один релизный бинарный файл Tauri, упаковывает его в оба формата и создаёт `dist/SHA256SUMS`. Сборка Rust выполняется на хосте. Собирайте на Fedora 45 x86_64 для совпадения с целевой средой.
+The script compiles on the host and places the RPM, Flatpak bundle and SHA256SUMS in `dist/`.
 
-## Источники и лицензия
+## Credits and licensing
 
-- Firmware list: [The Firmware Hub – thefirmwarehub.com](https://thefirmwarehub.com/), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Встроенный снимок каталога без изменений. Оформление и фильтры реализованы в Deck.
-- [FM1 Editor](https://fm1-editor.com/firmware/) загружается по запросу. [FM-1 Emulator](https://joakimeriksson.github.io/fm1-emu/) работает онлайн.
-- Протокол и обработка пакета адаптированы из fm1ota.js и fm1pkg.js (The Firmware Hub, Felucca), © 2026 Leo Kuroshita (@kurogedelic), Hügelton Instruments, GPL-3.0-only. Описания, изображения и прошивки принадлежат их авторам. Прошивки в комплект не входят.
-- Код приложения распространяется по [GPL-3.0-only](COPYING). Независимый проект, не связанный с производителем.
+- Firmware list: [The Firmware Hub – thefirmwarehub.com](https://thefirmwarehub.com/), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Unmodified snapshot with custom filtering and presentation in Deck.
+- [FM1 Editor](https://fm1-editor.com/firmware/) is loaded on demand. [FM-1 Emulator](https://joakimeriksson.github.io/fm1-emu/) runs online.
+- Protocol and package handling adapted from fm1ota.js and fm1pkg.js, The Firmware Hub and Felucca, © 2026 Leo Kuroshita (@kurogedelic), Hügelton Instruments, GPL-3.0-only.
+- Application code is [GPL-3.0-only](COPYING). Descriptions, images and firmware belong to their authors. Firmware images are not bundled. Independent project, unaffiliated with the manufacturer.
