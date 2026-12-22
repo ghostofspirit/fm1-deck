@@ -1,6 +1,10 @@
 'use strict';
 // Each key has a Russian and an English translation.
 const messages={
+ archive09:['Архив · нужен Flash ID','Archive · Flash ID required'],
+ flashLabel:['Flash ID из M-Flasher → Device Info → Flash Chip','Flash ID from M-Flasher → Device Info → Flash Chip'],
+ chipUnknown:['V09 • Совместимость с вашим чипом не проверена. Deck не определяет Flash ID автоматически. Укажите фактический ID раннего чипа. Если он неизвестен или чип новой ревизии, не устанавливайте V09.','V09 • Chip compatibility is unverified. Deck cannot read your Flash ID automatically. Enter the actual ID of the original chip. Skip V09 if the ID is unknown or your chip is a newer revision.'],
+
  legacy: ['Архив · ранние FM-1','Archive · early FM-1 units'],
  archiveChanged: ['Не удалось проверить пакет V14 в архиве M-VAVE. Запись недоступна.','Could not verify the V14 package in the M-VAVE archive. Writing is unavailable.'],
  archiveDownload: ['Получаю V14 из архива M-VAVE','Reading V14 from the M-VAVE archive'],

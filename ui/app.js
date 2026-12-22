@@ -27,7 +27,7 @@ function render(){
  if(el('sort').selectedIndex===2)list.sort((a,b)=>(b.stars??-1)-(a.stars??-1));
  el('hero').hidden=!!q||!!k||el('fav').classList.contains('on')||el('demo').classList.contains('on');
  watch.disconnect();covers(el('hero'));
- const factoryVisible=!k&&!el('demo').classList.contains('on')&&!el('fav').classList.contains('on')&&(!q||[t('factory'),'factory stock m-vave fm-1 v14 v15 v16 fm-1_014 fm-1_015 fm-1_016','заводские прошивки'].join(' ').toLowerCase().includes(q));
+ const factoryVisible=!k&&!el('demo').classList.contains('on')&&!el('fav').classList.contains('on')&&(!q||[t('factory'),'factory stock m-vave fm-1 v09 v9 fm-1_009 v14 v15 v16 fm-1_014 fm-1_015 fm-1_016','заводские прошивки'].join(' ').toLowerCase().includes(q));
  el('count').textContent=t('count',{n:list.length+Number(factoryVisible),total:data.length+1})+(stamp?'　 /　 '+stamp:'');
  el('grid').textContent=list.length||factoryVisible?'':t('empty');
  if(factoryVisible)factoryCard();
@@ -95,7 +95,7 @@ function showDevice(){
  button.hidden=true;
  if(!connectedId)return;
  status(t('connected')+connectedId,true);
- if(['FM-1_014','FM-1_015','FM-1_016'].includes(connectedId)){
+ if(['FM-1_009','FM-1_014','FM-1_015','FM-1_016'].includes(connectedId)){
   button.textContent='M-VAVE V'+connectedId.slice(-2);
   button.onclick=showFactory;button.title=t('factory');button.hidden=false;return;
  }

@@ -94,3 +94,4 @@ article.factory{background:var(--tint)}
 @media(prefers-reduced-motion:reduce){#progress[value="0"]::-webkit-progress-bar{animation:none}}
 #progress.stopped::-webkit-progress-bar{animation:none;background:var(--control)}
 @media(max-width:850px){.languageRow{flex-wrap:wrap}header{row-gap:10px}#status{max-width:145px}}
+#flashId{display:block;width:100%;margin:7px 0 12px;background:var(--bg);font-family:monospace}

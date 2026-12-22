@@ -83,7 +83,7 @@ fn download(
     Ok((f.clone(), bytes))
 }
 // Fixed identifiers and checksums, never mirrored firmware. The vendor URL is mutable.
-const STOCK: [(&str, &str, usize, &str, &str); 3] = [
+const STOCK: [(&str, &str, usize, &str, &str); 4] = [
     (
         "stock16",
         "FM-1_016",
@@ -104,6 +104,15 @@ const STOCK: [(&str, &str, usize, &str, &str); 3] = [
         704052,
         "a1adca99b1f9823ff2873292be74877a7a14ca0846fca3d25a23aba2750162d3",
         "https://community.m-vave.com/bbs/api/software?file=FM1.zip",
+    ),
+    // The mirror calls this directory v13. The vendor snapshot dated June 24
+    // and the embedded FM-1_009 marker identify the file as V09.
+    (
+        "stock09",
+        "FM-1_009",
+        704084,
+        "5b3ac73bdd5ec6c774ecf9be65f51b2575ad67b775f8fb175c7130ea8af687ae",
+        "https://raw.githubusercontent.com/AL-255/FM-1-RE/ec832f281ca165a7d5e0722985f3acb1465046d5/firmware-images/v13/raw_fw/FM-1.fwsc",
     ),
 ];
 fn factory(id: &str) -> Option<(Value, &'static str)> {
@@ -303,11 +312,15 @@ pub async fn install(
     ticket: u64,
     confirmation: String,
     legacy_confirmed: bool,
+    flash_id: String,
     progress: tauri::ipc::Channel<String>,
 ) -> Result<String, String> {
     tauri::async_runtime::spawn_blocking(move || {
         let _lock = lock()?;
         let job = READY.lock().unwrap().take().ok_or("@deck:again")?;
+        if !allowed_chip(&job.product, &flash_id) {
+            return Err("@deck:chipUnknown".into());
+        }
         if (job.product == "FM-1_014" && !legacy_confirmed)
             || job.ticket != ticket
             || job.created.elapsed() > Duration::from_secs(300)
@@ -384,4 +397,27 @@ fn invalid_stock_archive() {
     for bytes in [&b""[..], &b"M-UPGRADE-FM1/M-UPGRADE-FM1.exe"[..], &[0; 400]] {
         assert!(extract_v14(bytes).is_err());
     }
+}
+
+fn allowed_chip(product: &str, supplied: &str) -> bool {
+    if product != "FM-1_009" {
+        return true;
+    }
+    let id = supplied.trim().to_ascii_lowercase();
+    id.strip_prefix("0x").unwrap_or(&id) == "856014"
+}
+#[test]
+fn v09_guard() {
+    let (f, _) = factory("stock09").unwrap();
+    assert_eq!(f["product"], "FM-1_009");
+    assert_eq!(
+        local_match(&Value::Null, "", STOCK[3].3).unwrap()["version"],
+        "V09"
+    );
+    assert!(local_match(&Value::Null, "stock14", STOCK[3].3).is_err());
+    for id in ["", "unknown", "0xB36014", "0x8560140", "FM-1_009"] {
+        assert!(!allowed_chip("FM-1_009", id))
+    }
+    assert!(allowed_chip("FM-1_009", "0X856014"));
+    assert!(allowed_chip("FM-1_016", ""));
 }

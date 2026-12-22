@@ -1,6 +1,6 @@
 'use strict';
 let preparing=false, flow=0;
-const factoryReleases=['16','15','14'].map(v=>({id:'stock'+v,name:'M-VAVE FM-1',version:'V'+v,product:'FM-1_0'+v,stock:true}));
+const factoryReleases=['16','15','14','09'].map(v=>({id:'stock'+v,name:'M-VAVE FM-1',version:'V'+v,product:'FM-1_0'+v,stock:true}));
 const hubRecord=f=>f.stock?f:hub.find(row=>row.id===f.id);
 function canFlash(f){
  if(f.stock)return true;
@@ -10,7 +10,7 @@ function canFlash(f){
 function factoryCard(){
  const a=document.createElement('article');
  a.className='factory';
- a.innerHTML='<button><div class="machine" aria-hidden="true"><div class="synth"><b>FM-1</b><i></i><i></i><i></i><i></i><i></i><i></i><div class="keys"></div></div></div><span>'+t('factory')+'</span><small>'+t('factoryTag')+'</small><div class="factoryVersions">V16　/　V15　/　V14</div><div class="factoryAction">'+t('versions')+'　→</div></button>';
+ a.innerHTML='<button><div class="machine" aria-hidden="true"><div class="synth"><b>FM-1</b><i></i><i></i><i></i><i></i><i></i><i></i><div class="keys"></div></div></div><span>'+t('factory')+'</span><small>'+t('factoryTag')+'</small><div class="factoryVersions">V16 / V15 / V14 / V09</div><div class="factoryAction">'+t('versions')+'　→</div></button>';
  a.firstChild.onclick=showFactory;
  el('grid').append(a);
 }
@@ -28,7 +28,7 @@ dialog.addEventListener('close',()=>{
 dialog.oncancel=e=>{if(transferring)e.preventDefault()};
 function showFactory(){
  modal(t('factory'),'<p>'+t('factoryDesc')+'</p>'+factoryReleases.map(f=>
-  '<div class="stockRow"><div><strong>'+f.version+'</strong><small>'+t(f.id==='stock16'?'factoryLatest':f.id==='stock14'?'legacy':'factoryOriginal')+' · '+f.product+'</small></div><button class="fileChoice">'+t('fileChoice')+'</button><button class="on webChoice">'+t('portalChoice')+'</button></div>'
+  '<div class="stockRow"><div><strong>'+f.version+'</strong><small>'+t(f.id==='stock16'?'factoryLatest':f.id==='stock09'?'archive09':f.id==='stock14'?'legacy':'factoryOriginal')+' · '+f.product+'</small></div><button class="fileChoice">'+t('fileChoice')+'</button><button class="on webChoice">'+t('portalChoice')+'</button></div>'
  ).join('')+'<p>'+link('https://www.m-vave.com/product?id=fm-1',t('vendor')+' ↗')+'</p>');
  dialog.querySelectorAll('.stockRow').forEach((row,i)=>{
   row.querySelector('.webChoice').onclick=()=>prepareFlash(factoryReleases[i]);
@@ -102,9 +102,11 @@ async function prepareFlash(f,file=null){
   }
   approval.innerHTML='<strong>'+esc(job.name)+' '+esc(job.version)+'</strong><p>'+esc(job.before)+' → '+esc(job.product)+'</p>'+
     '<p>'+t('risk')+(job.stock?' '+t('bootNotice'):'')+'</p>'+
+    (job.product==='FM-1_009'?'<p>'+t('chipUnknown')+'</p><label>'+t('flashLabel')+'<input id="flashId" autocomplete="off" spellcheck="false" maxlength="8"></label>':'')+
     (job.legacy?'<label class="legacy"><input id="legacy" type="checkbox"> '+t('chipConfirm')+'</label>':'')+'<label>'+t('prompt')+'<input id="confirm" autocomplete="off" spellcheck="false"></label><button disabled id="write">'+t('write')+'</button>';
   const input=el('confirm'),write=el('write');
-  input.oninput=()=>write.disabled=input.value!==t('word')||(job.legacy&&!el('legacy').checked);
+  input.oninput=()=>write.disabled=input.value!==t('word')||(job.legacy&&!el('legacy').checked)||(job.product==='FM-1_009'&&!/^(0x)?856014$/i.test(el('flashId').value));
+  if(el('flashId'))el('flashId').oninput=input.oninput;
   if(job.legacy)el('legacy').onchange=input.oninput;
   write.onclick=()=>writeFlash(job,input.value,approval);
  }catch(err){
@@ -117,6 +119,8 @@ async function prepareFlash(f,file=null){
  }finally{if(current())preparing=false}
 }
 async function writeFlash(job,confirmation,approval){
+ const flashId=el('flashId')?.value||'';
+ if(job.product==='FM-1_009'&&!/^(0x)?856014$/i.test(flashId))return;
  const legacyConfirmed=!!el('legacy')?.checked;
  if(transferring||preparing||confirmation!==t('word')||(job.legacy&&!legacyConfirmed))return;
  transferring=true;
@@ -128,7 +132,7 @@ async function writeFlash(job,confirmation,approval){
  el('close').disabled=true;
  progressStep(3,t('recheck'));
  try{
-  const id=await call('install',{ticket:job.ticket,confirmation,legacyConfirmed,progress});
+  const id=await call('install',{ticket:job.ticket,confirmation,legacyConfirmed,flashId,progress});
   progressStep(5,t('completed')+id+'.');
   approval.replaceChildren();
  }catch(err){
