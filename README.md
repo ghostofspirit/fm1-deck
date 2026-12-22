@@ -12,6 +12,15 @@ Browse firmware, play online demos and identify an M-VAVE FM-1 over USB MIDI on 
 | --- | --- |
 | [![FM-1 memory and Flash ID](docs/screenshots/en-chip.png)](docs/screenshots/en-chip.png) | [![Language and themes](docs/screenshots/en-settings.png)](docs/screenshots/en-settings.png) |
 
+## Features
+
+- Search two cached catalogs, save favorites, sort by installs or GitHub stars and try online demos and the emulator in a separate Deck window.
+- Read the Flash ID, save it in a synth profile and filter releases by hardware compatibility.
+- See available updates in the header and firmware card when Deck can identify the installed version. Refresh the catalog manually to check for new releases.
+- Install directly from The Firmware Hub or a local file. Choose factory V16, V15, V14 or V09 subject to flash chip compatibility.
+- Create and verify a backup automatically before installation, save one manually or restore firmware and data from a previous backup.
+- Follow the system locale or select English or Russian. Choose from 17 themes including Nord.
+
 ## Installation
 
 Choose one package. The packages are unsigned. Download SHA256SUMS alongside your package and run `sha256sum --ignore-missing -c SHA256SUMS` to check the download.
@@ -63,7 +72,7 @@ Deck compares the exact running version against the local catalog. Felucca expos
 
 Use **Backups → Create backup** before flashing. Save edits on the synth first. This operation restarts it. The default destination is FM1-Backups in Downloads. You can choose a different folder. Keep the 1 MiB .bin and matching .json together and private. They contain projects, settings and a unit identifier.
 
-**Review and restore** previews the selected copy. After typing RESTORE and clicking the write button, Deck backs up current memory, checks chip and unit ID and restores firmware and data while preserving the installed bootloader. SHA-256 checks file integrity. Use only your own trusted backups. Physical writing is untested.
+**Review and restore** previews the selected copy. After typing RESTORE and clicking the write button, Deck backs up current memory, checks chip and unit ID and restores firmware and data while preserving the installed bootloader. SHA-256 checks file integrity. Use only your own trusted backups. Restoring a backup on a physical FM-1 remains untested.
 
 ### Flatpak USB
 
@@ -76,7 +85,9 @@ sudo udevadm control --reload
 
 ## Flashing · experimental
 
-**Physical flashing has not been tested.** Data loss or recovery may result. Back up your work before proceeding. Connect a single FM-1 in normal mode and close other MIDI apps. Deck cannot resume an interrupted write or recover a device stuck in bootloader mode.
+**Tested on an FM-1.** Deck automatically created a backup and successfully updated Felucca from 1.8.5 to 1.8.6.
+
+Flashing can cause data loss. Back up your work before proceeding. Connect a single FM-1 in normal mode and close other MIDI apps. Deck cannot resume an interrupted write or recover a device stuck in bootloader mode.
 
 - **Flash** on a catalog tile opens the progress dialog and starts checking and downloading the release.
 - Open a detail card for **Flash from web** or **From file**. Local files must match the selected release.
