@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>studio.serotoninja.fm1deck</id>
+  <name>FM-1 Deck</name>
+  <summary>Explore firmware and demos for the M-VAVE FM-1</summary>
+  <summary xml:lang="ru">Каталоги прошивок и демо для M-VAVE FM-1</summary>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>GPL-3.0-only</project_license>
+  <developer id="io.github.ghostofspirit"><name>ghostofspirit</name></developer>
+  <description>
+    <p>Browse The Firmware Hub and FM1 Editor, save favorites and open online demos.
+    The app can identify a connected synthesizer over MIDI and verify local firmware files.
+    Experimental firmware installation requires confirmation.</p>
+    <p xml:lang="ru">Просматривайте каталоги The Firmware Hub и FM1 Editor, сохраняйте избранное и открывайте онлайн-демо. Приложение определяет синтезатор по MIDI и проверяет локальные файлы. Экспериментальная установка требует подтверждения.</p>
+  </description>
+  <launchable type="desktop-id">studio.serotoninja.fm1deck.desktop</launchable>
+  <url type="homepage">https://github.com/ghostofspirit/fm1-deck</url>
+  <url type="bugtracker">https://github.com/ghostofspirit/fm1-deck/issues</url>
+  <releases><release version="0.3.0" date="2026-12-22"/></releases>
+</component>

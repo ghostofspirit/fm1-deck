@@ -1,0 +1,16 @@
+[package]
+name="fm1-deck"
+version="0.3.0"
+edition="2021"
+rust-version="1.91"
+license="GPL-3.0-only"
+[build-dependencies]
+tauri-build="2"
+[dependencies]
+tauri={version="2",features=["custom-protocol"]}
+serde_json="1"
+sha2="0.10"
+midir="0.10"
+libc="0.2"
+[profile.release]
+strip=true

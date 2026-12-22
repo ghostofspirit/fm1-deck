@@ -1,0 +1,397 @@
+use midir::{Ignore, MidiInput, MidiOutput};
+use serde_json::Value;
+use sha2::{Digest, Sha256};
+use std::{fs, process::Command, sync::mpsc, time::Duration};
+use tauri::Manager;
+const SNAP: &str = include_str!("../../catalog.json");
+const QUERY: &[u8] = &[240, 0, 50, 69, 0, 0, 0, 64, 127, 247];
+mod portal;
+mod transfer;
+fn unpack(p: &[u8]) -> Option<Vec<u8>> {
+    if p.first() != Some(&240) || p.last() != Some(&247) {
+        return None;
+    }
+    let mut d = Vec::new();
+    let (mut bits, mut acc) = (0, 0u32);
+    for &b in &p[1..p.len() - 1] {
+        if b > 127 {
+            return None;
+        }
+        acc |= (b as u32) << bits;
+        bits += 7;
+        if bits >= 8 {
+            d.push(acc as u8);
+            bits -= 8;
+            acc >>= 8
+        }
+    }
+    Some(d)
+}
+fn read_id(p: &[u8]) -> Option<String> {
+    let d = unpack(p)?;
+    if d.len() != 34 || d[..3] != [0, 89, 17] {
+        return None;
+    }
+    let s = std::str::from_utf8(&d[6..33]).ok()?.trim_end_matches('\0');
+    let v = s
+        .strip_prefix("FM-1_")
+        .or_else(|| s.strip_prefix("ota-FM-1_"))?;
+    (!v.is_empty() && v.bytes().all(|c| c.is_ascii_digit())).then(|| s.to_owned())
+}
+fn identity(p: &[u8]) -> Option<String> {
+    read_id(p).filter(|s| s.starts_with("FM-1_"))
+}
+fn candidate(s: &str) -> bool {
+    let n = s.to_ascii_lowercase();
+    [
+        "fm-1",
+        "fm1",
+        "felucca",
+        "sloop",
+        "usb composite",
+        "sinco",
+        "jieli",
+    ]
+    .iter()
+    .any(|k| n.contains(k))
+}
+fn probe(only_list: bool) -> Result<String, String> {
+    let _lock = portal::lock()?;
+    let mut i = MidiInput::new("Deck Input").map_err(|e| e.to_string())?;
+    i.ignore(Ignore::None);
+    let o = MidiOutput::new("Deck Output").map_err(|e| e.to_string())?;
+    let mut pairs = vec![];
+    for ip in i.ports() {
+        let Ok(n) = i.port_name(&ip) else { continue };
+        if candidate(&n) {
+            for op in o.ports() {
+                if o.port_name(&op).ok().as_ref() == Some(&n) {
+                    pairs.push((ip.clone(), op, n.clone()))
+                }
+            }
+        }
+    }
+    if only_list {
+        return Ok(pairs
+            .iter()
+            .map(|p| p.2.as_str())
+            .collect::<Vec<_>>()
+            .join("|"));
+    }
+    if pairs.len() > 1 {
+        return Err("Найдено несколько MIDI-пар. Оставьте один FM-1.".into());
+    }
+    let (ip, op, _) = pairs
+        .pop()
+        .ok_or("Подключите FM-1 по USB и включите питание")?;
+    let (tx, rx) = mpsc::channel();
+    let _input = i
+        .connect(
+            &ip,
+            "Deck Read",
+            move |_, p, _| {
+                if let Some(id) = identity(p) {
+                    let _ = tx.send(id);
+                }
+            },
+            (),
+        )
+        .map_err(|e| e.to_string())?;
+    let mut out = o.connect(&op, "Deck Query").map_err(|e| e.to_string())?;
+    std::thread::sleep(Duration::from_millis(250));
+    for _ in 0..2 {
+        out.send(QUERY).map_err(|e| e.to_string())?;
+        if let Ok(id) = rx.recv_timeout(Duration::from_secs(1)) {
+            return Ok(id);
+        }
+    }
+    Err("MIDI-порт найден, FM-1 не ответил".into())
+}
+#[tauri::command]
+async fn detect(list: bool) -> Result<String, String> {
+    tauri::async_runtime::spawn_blocking(move || probe(list))
+        .await
+        .map_err(|e| e.to_string())?
+}
+fn valid(raw: &str) -> bool {
+    serde_json::from_str::<Value>(raw).ok().is_some_and(|c| {
+        c["updated"].is_string()
+            && c["firmwares"].as_array().is_some_and(|f| {
+                !f.is_empty()
+                    && f.iter()
+                        .all(|x| x["id"].is_string() && x["name"].is_string())
+            })
+    })
+}
+fn cached(app: &tauri::AppHandle) -> String {
+    app.path()
+        .app_cache_dir()
+        .ok()
+        .and_then(|d| fs::read_to_string(d.join("catalog.json")).ok())
+        .filter(|s| valid(s))
+        .unwrap_or_else(|| SNAP.to_owned())
+}
+#[tauri::command]
+async fn catalog(app: tauri::AppHandle, refresh: bool) -> Result<String, String> {
+    let old = cached(&app);
+    if !refresh {
+        return Ok(old);
+    }
+    let dir = app.path().app_cache_dir().map_err(|e| e.to_string())?;
+    tauri::async_runtime::spawn_blocking(move || {
+        fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+        let response = Command::new("curl")
+            .args([
+                "-q",
+                "-fsS",
+                "--max-time",
+                "14",
+                "--max-filesize",
+                "12000000",
+                "-A",
+                "FM1-Deck/0.3 (Linux)",
+                "https://thefirmwarehub.com/catalog.json",
+            ])
+            .output()
+            .map_err(|e| e.to_string())?;
+        let s = String::from_utf8(response.stdout).map_err(|e| e.to_string())?;
+        if !response.status.success() || !valid(&s) {
+            return Err("Нет обновления. Открыта локальная копия.".to_string());
+        }
+        let tmp = dir.join("catalog.tmp");
+        fs::write(&tmp, &s)
+            .and_then(|_| fs::rename(tmp, dir.join("catalog.json")))
+            .map_err(|e| e.to_string())?;
+        Ok(s)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+fn check(raw: &[u8], f: &Value) -> Result<String, String> {
+    if raw.len() < 960
+        || raw.len() > 16000000
+        || raw.len().to_string() != f["size"].as_str().unwrap_or(&f["size"].to_string())
+    {
+        return Err("Размер файла не совпадает".into());
+    }
+    let name: String = (0..20)
+        .filter(|i| raw[i * 48 + 47] != 125)
+        .map(|i| raw[i * 48 + 47].wrapping_sub(i as u8 + 1) as char)
+        .collect();
+    if !name.starts_with("FM-1_")
+        || name != f["product"]
+        || format!("{:x}", Sha256::digest(raw)) != f["sha256"]
+    {
+        return Err("Модель или SHA-256 не совпадает с релизом".into());
+    }
+    Ok(format!(
+        "{} · Размер и SHA-256 совпали. Файл проверен локально.",
+        name
+    ))
+}
+#[tauri::command]
+fn verify(app: tauri::AppHandle, request: tauri::ipc::Request<'_>) -> Result<String, String> {
+    let id = request
+        .headers()
+        .get("x-deck-id")
+        .and_then(|v| v.to_str().ok())
+        .ok_or("Нет ID")?;
+    let tauri::ipc::InvokeBody::Raw(raw) = request.body() else {
+        return Err("Ошибка файла".into());
+    };
+    let c: Value = serde_json::from_str(&cached(&app)).map_err(|e| e.to_string())?;
+    check(
+        raw,
+        c["firmwares"]
+            .as_array()
+            .and_then(|a| a.iter().find(|f| f["id"] == id))
+            .ok_or("Релиз отсутствует")?,
+    )
+}
+#[tauri::command]
+async fn external(app: tauri::AppHandle, url: String) -> Result<(), String> {
+    let u = tauri::Url::parse(&url).map_err(|e| e.to_string())?;
+    if u.scheme() != "https" || u.host_str().is_none() {
+        return Err("Только HTTPS".into());
+    }
+    let title = format!("FM-1 Deck   /   {}", u.host_str().unwrap());
+    if let Some(w) = app.get_webview_window("preview") {
+        w.navigate(u).map_err(|e| e.to_string())?;
+        let _ = w.set_title(&title);
+        let _ = w.unminimize();
+        return w.set_focus().map_err(|e| e.to_string());
+    }
+    tauri::WebviewWindowBuilder::new(&app, "preview", tauri::WebviewUrl::External(u))
+        .title(title)
+        .inner_size(1100., 760.)
+        .on_navigation(|u| u.scheme() == "https")
+        .on_new_window(|_, _| tauri::webview::NewWindowResponse::Deny)
+        .build()
+        .map(|_| ())
+        .map_err(|e| e.to_string())
+}
+fn fetch(url: &str, limit: &str) -> Result<Vec<u8>, String> {
+    let response = Command::new("curl")
+        .args([
+            "-q",
+            "-fsS",
+            "--max-time",
+            "18",
+            "--max-filesize",
+            limit,
+            url,
+        ])
+        .output()
+        .map_err(|e| e.to_string())?;
+    if !response.status.success() {
+        return Err("Источник недоступен".into());
+    }
+    Ok(response.stdout)
+}
+#[tauri::command]
+async fn editor(app: tauri::AppHandle, refresh: bool) -> Result<String, String> {
+    let dir = app.path().app_cache_dir().map_err(|e| e.to_string())?;
+    tauri::async_runtime::spawn_blocking(move || {
+        let path = dir.join("editor.html");
+        if !refresh {
+            if let Ok(s) = fs::read_to_string(&path) {
+                return Ok(s);
+            }
+        }
+        let bytes = fetch("https://fm1-editor.com/firmware/", "12000000")?;
+        let html = String::from_utf8(bytes).map_err(|e| e.to_string())?;
+        if !html.contains("firmware-entry")
+            || !html.contains("firmware-title-link")
+            || !html.contains("</html>")
+        {
+            return Err("Изменился формат FM1 Editor".into());
+        }
+        fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+        let tmp = dir.join("editor.tmp");
+        fs::write(&tmp, &html)
+            .and_then(|_| fs::rename(tmp, path))
+            .map_err(|e| e.to_string())?;
+        Ok(html)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+#[tauri::command]
+async fn artwork(app: tauri::AppHandle, url: String) -> Result<tauri::ipc::Response, String> {
+    if !(url.starts_with("https://thefirmwarehub.com/img/")
+        || url.starts_with("https://thefirmwarehub.com/fw/cards/")
+        || url.starts_with("https://fm1-editor.com/assets/"))
+        || url.contains("..")
+    {
+        return Err("Адрес изображения".into());
+    }
+    let dir = app
+        .path()
+        .app_cache_dir()
+        .map_err(|e| e.to_string())?
+        .join("covers");
+    tauri::async_runtime::spawn_blocking(move || {
+        let path = dir.join(format!("{:x}", Sha256::digest(url.as_bytes())));
+        if let Ok(bytes) = fs::read(&path) {
+            return Ok(tauri::ipc::Response::new(bytes));
+        }
+        let bytes = fetch(&url, "4000000")?;
+        if !bytes.starts_with(b"RIFF")
+            && !bytes.starts_with(b"\x89PNG")
+            && !bytes.starts_with(&[255, 216])
+        {
+            return Err("Формат".into());
+        }
+        if fs::create_dir_all(&dir).is_ok() {
+            let tmp = path.with_extension("tmp");
+            if fs::write(&tmp, &bytes).is_ok() {
+                let _ = fs::rename(tmp, path);
+            }
+        }
+        Ok(tauri::ipc::Response::new(bytes))
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+fn main() {
+    if std::env::args().any(|a| a == "--compat") {
+        std::env::set_var("WEBKIT_DISABLE_DMABUF_RENDERER", "1");
+    }
+    let commands: Box<dyn Fn(tauri::ipc::Invoke<tauri::Wry>) -> bool + Send + Sync> =
+        Box::new(tauri::generate_handler![
+            catalog,
+            detect,
+            verify,
+            external,
+            editor,
+            artwork,
+            portal::prepare,
+            portal::install
+        ]);
+    tauri::Builder::default()
+        .on_window_event(|w, e| {
+            if w.label() == "main" && portal::writing() {
+                if let tauri::WindowEvent::CloseRequested { api, .. } = e {
+                    api.prevent_close()
+                }
+            }
+        })
+        .invoke_handler(move |invoke| {
+            if invoke.message.webview().label() != "main" {
+                invoke.resolver.reject("Unavailable");
+                return true;
+            }
+            commands(invoke)
+        })
+        .run(tauri::generate_context!())
+        .expect("FM-1 Deck");
+}
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn snapshot() {
+        assert!(valid(SNAP));
+        assert!(!valid("{}"))
+    }
+    #[test]
+    fn file() {
+        let mut data = vec![125u8; 1000];
+        for (i, b) in b"FM-1_014".iter().enumerate() {
+            data[48 * i + 47] = b + i as u8 + 1;
+        }
+        let f = serde_json::json!({"product":"FM-1_014","size":"1000","sha256":format!("{:x}",Sha256::digest(&data))});
+        assert!(check(&data, &f).is_ok());
+        data[1] += 1;
+        assert!(check(&data, &f).is_err());
+        assert!(check(&[], &f).is_err());
+    }
+    #[test]
+    fn midi() {
+        fn packet(text: &str) -> Vec<u8> {
+            let mut d = [0u8; 34];
+            d[1] = 89;
+            d[2] = 17;
+            d[6..6 + text.len()].copy_from_slice(text.as_bytes());
+            let mut v = vec![240];
+            let (mut n, mut acc) = (0, 0u32);
+            for x in d {
+                acc |= (x as u32) << n;
+                n += 8;
+                while n >= 7 {
+                    v.push((acc & 127) as u8);
+                    n -= 7;
+                    acc >>= 7
+                }
+            }
+            if n > 0 {
+                v.push(acc as u8)
+            }
+            v.push(247);
+            v
+        }
+        assert_eq!(identity(&packet("FM-1_015")).as_deref(), Some("FM-1_015"));
+        assert!(identity(&packet("SMK_015")).is_none());
+        assert!(identity(QUERY).is_none());
+    }
+}

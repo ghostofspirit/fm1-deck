@@ -1,0 +1,34 @@
+%global __brp_strip %{nil}
+%global debug_package %{nil}
+Name: fm1-deck
+Version: 0.3.0
+Release: 1%{?dist}
+Summary: Firmware catalog and MIDI identification for the M-VAVE FM-1
+License: GPL-3.0-only AND CC-BY-4.0
+URL: https://github.com/ghostofspirit/fm1-deck
+Source0: payload.tar.gz
+ExclusiveArch: x86_64
+Requires: /usr/bin/curl
+
+%description
+Browse two firmware catalogs, try online demos and verify local files.
+The application can query the synth identity over MIDI. Portal firmware installation is experimental and requires confirmation.
+
+%prep
+%setup -q -n payload
+
+%install
+mkdir -p %{buildroot}%{_prefix}
+cp -a bin share %{buildroot}%{_prefix}/
+
+%files
+%{_bindir}/fm1-deck
+%{_datadir}/applications/studio.serotoninja.fm1deck.desktop
+%{_datadir}/icons/hicolor/256x256/apps/studio.serotoninja.fm1deck.png
+%{_datadir}/metainfo/studio.serotoninja.fm1deck.metainfo.xml
+%license %{_datadir}/licenses/fm1-deck
+%doc %{_datadir}/doc/fm1-deck
+
+%changelog
+* Tue Dec 22 2026 ghostofspirit <91846874+ghostofspirit@users.noreply.github.com> - 0.3.0-1
+- First packaged release with experimental portal installation

@@ -1,0 +1,16 @@
+[Desktop Entry]
+Type=Application
+Name=FM-1 Deck
+Comment=Explore firmware and demos for the M-VAVE FM-1
+Comment[ru]=Каталоги прошивок и демо для M-VAVE FM-1
+Exec=fm1-deck
+Icon=studio.serotoninja.fm1deck
+Terminal=false
+Categories=AudioVideo;Audio;Music;Midi;
+Keywords=MIDI;M-VAVE;FM1;Synthesizer;Firmware;
+Actions=Compatible;
+
+[Desktop Action Compatible]
+Name=Compatibility mode
+Name[ru]=Режим совместимости
+Exec=fm1-deck --compat
