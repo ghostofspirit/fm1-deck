@@ -1,17 +1,17 @@
 'use strict';
-let profiles=[],activeProfile,directChip,unitKey,socketKey,serialKey;
+let profiles=[],activeProfile,directChip,unitKey,socketKey,serialKey,installedVersion,readLabel;
 try{
  const rows=JSON.parse(localStorage.getItem('deck.instruments')||'[]');
  profiles=rows.filter(p=>typeof p?.name==='string'&&/^0x[0-9A-F]{6}$/.test(p.chip));
 }catch{}
 function resetProfile(){
  activeProfile=null;
- flashChip=directChip=unitKey=socketKey=serialKey='';
+ flashChip=directChip=unitKey=socketKey=serialKey=installedVersion=readLabel='';
 }
 resetProfile();
 function identify(response){
  resetProfile();
- [connectedId,directChip='',unitKey='',socketKey='',serialKey='']=response.split('|');
+ [connectedId,directChip='',unitKey='',socketKey='',serialKey='',installedVersion='']=response.split('|');
  // A live answer always wins. Never replace a different known serial by port.
  if(unitKey)activeProfile=profiles.find(p=>p.unit===unitKey);
  else if(serialKey)activeProfile=profiles.find(p=>p.serial===serialKey);
@@ -150,7 +150,8 @@ async function readerDialog(mode='info',record=null,dir=''){
   };
   try{
    const result=await call('read_flash_id',{socket,expected,progress,manual,backup,restoreRequest:restore?{...record,confirmation}:null});
-   identify([result.after||expected,result.chip,result.unit,socket,serialKey].join('|'));
+   identify([result.after||expected,result.chip,result.unit,socket,serialKey,restore?'':installedVersion].join('|'));
+   if(!restore)readLabel=result.firmware||'';
    prev=await call('detect',{list:true});
    showDevice();if(data.length)render();chipPanel();
    el('profilePanel').querySelector('.chipSummary span').textContent=t(restore?'restoreDone':backup?'backupReady':'readerOK');

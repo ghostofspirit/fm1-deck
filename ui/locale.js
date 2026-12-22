@@ -1,6 +1,18 @@
 'use strict';
 // Each key has a Russian and an English translation.
 const messages={
+ folderChosen:['Папка выбрана · Изменить','Folder selected · Change'],
+ autoCopy:['Создать резервную копию перед прошивкой','Back up before flashing'],
+ autoHelp:['Сначала сохраните проект на синте. Deck перезапустит FM-1, сохранит и проверит копию. При ошибке запись не начнётся.','Save your project on the synth first. Deck restarts the FM-1, saves a copy and verifies it. A failed check stops the installation.'],
+ noCopy:['Новая резервная копия не будет создана.','No new backup will be created.'],
+ copyAndWrite:['Сохранить копию и прошить','Back up and flash'],
+ copyFailed:['Запись не началась. Проверьте раздел «Резервные копии».','Flashing did not start. Check the Backups section.'],
+ copyDone:['Проверенная копия','Verified backup'],
+ updateNow:['Обновить','Update'],
+ newer:['Доступно обновление','Update available'],
+ installedVersion:['Установлено','Installed'],
+ listedVersion:['В каталоге','In catalog'],
+ versionUnknown:['Синт не сообщил точную версию.','The device did not report an exact version.'],
  readerNoMidi:['Синт вышел из загрузчика, но не ответил по MIDI. Проверьте подключение и список копий.','The synth left the loader but MIDI did not respond. Check the connection and your backup list.'],
  guide:['Пошаговая проверка','Guided check'],
  playTitle:['1 · Проверяем загрузчик','1 · Check the loader'],
@@ -204,7 +216,7 @@ const messages={
  preparing: ["Сверяю релиз с The Firmware Hub, загружаю и проверяю пакет…", "Checking the release on The Firmware Hub, downloading and verifying the package…"],
  verified: ["Размер, модель и SHA-256 совпали · ", "Size, model and SHA-256 match · "],
  bytes: [" байт", " bytes"],
- risk: ["Экспериментальная запись. Возможна потеря проектов и пресетов. Сохраните резервную копию заранее. Не отключайте USB и питание до завершения.", "Experimental flashing. You may lose projects and presets. Back them up first. Keep USB and power connected until the update finishes."],
+ risk: ["Экспериментальная запись. Возможна потеря проектов и пресетов. Не отключайте USB и питание до завершения.", "Experimental flashing. You may lose projects and presets. Keep USB and power connected until the update finishes."],
  prompt: ["Введите ПРОШИТЬ для подтверждения", "Type FLASH to confirm"],
  word: ["ПРОШИТЬ", "FLASH"],
  write: ["Записать на FM-1", "Write to FM-1"],

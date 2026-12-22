@@ -38,7 +38,8 @@ function render(){
 function more(){
  for(const f of list.slice(num,num+24)){
  const a=document.createElement('article');
- a.innerHTML='<button>'+pic(f)+'<span>'+esc(f.name)+'</span><small>'+esc(genre(f))+'</small></button><button class="heart" aria-label="'+t('favorite')+'">'+heart(f)+'</button><small>'+maker(f)+'</small>'+badge(f)+stats(f)+'<div class="actions">'+link(f.play,t('demo'))+(!canFlash(f)?'<button class="overview">'+t('details')+'</button>':'<button class="flash" title="'+t('prepareTip')+'">'+t('flash')+'</button>')+'</div>';
+ const upgrade=hasUpdate(f);
+ a.innerHTML='<button>'+pic(f)+'<span>'+esc(f.name)+'</span><small>'+esc(genre(f))+'</small></button><button class="heart" aria-label="'+t('favorite')+'">'+heart(f)+'</button><small>'+maker(f)+'</small>'+versionBadge(f)+badge(f)+stats(f)+'<div class="actions">'+link(f.play,t('demo'))+(!canFlash(f)?'<button class="overview">'+t('details')+'</button>':'<button class="flash" title="'+t('prepareTip')+'">'+t(upgrade?'updateNow':'flash')+'</button>')+'</div>';
  a.firstChild.onclick=()=>show(f);
  a.querySelector('.heart').onclick=()=>toggle(f);
  if(canFlash(f))a.querySelector('.flash').onclick=()=>prepareFlash(f);
@@ -114,17 +115,14 @@ function showDevice(){
  el('chip').textContent='Flash ID · '+(flashChip||t('notRead'))+(activeProfile&&!directChip?' · '+t('fromProfile'):'');
  if(!connectedId)return;
  status(t('connected')+connectedId,true);
- if(['FM-1_009','FM-1_014','FM-1_015','FM-1_016'].includes(connectedId)){
-  button.textContent='M-VAVE V'+connectedId.slice(-2);
-  button.onclick=showFactory;button.title=t('factory');button.hidden=false;return;
- }
- const matches=hub.filter(f=>f.product===connectedId);
- if(matches.length!==1)return;
- const f=matches[0];
- button.textContent=f.name+' '+f.version+'';
- button.title=t('match');
- button.onclick=()=>show(f);
- button.hidden=false;
+ const f=currentRelease();
+ if(!f)return;
+ const version=currentVersion(f);
+ const newer=hasUpdate(f);
+ button.textContent=(newer?'↑ ':'')+f.name+(version?' '+version:'')+(newer?' → '+f.version:'');
+ button.classList.toggle('upgrade',newer);
+ button.title=t(newer?'newer':version?'match':'versionUnknown');
+ button.onclick=f.stock?showFactory:()=>show(f);button.hidden=false;
 }
 async function scan(force=false){
  if(scanning||transferring||preparing)return;scanning=true;let changed=true;
@@ -139,7 +137,7 @@ async function scan(force=false){
  const id=await call('detect',{list:false});
  identify(id);showDevice();
  }catch(e){resetProfile();connectedId=null;showDevice();statusKey='error';lastMidiError=e;status('MIDI · '+translateMessage(e))}
- finally{scanning=false;if(changed&&dialog.open){if(el('profilePanel'))chipPanel();else if(el('playWait'))guideNext();}if(data.length&&scan.last!==flashChip){scan.last=flashChip;render()}}
+ finally{scanning=false;if(changed&&dialog.open){if(el('profilePanel'))chipPanel();else if(el('playWait'))guideNext();}const state=[connectedId,flashChip,installedVersion].join('|');if(data.length&&scan.last!==state){scan.last=state;render()}}
 }
 let transferring=false;
 el('usb').onclick=()=>scan(true);

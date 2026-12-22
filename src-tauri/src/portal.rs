@@ -335,6 +335,8 @@ pub async fn prepare_file(
 }
 #[tauri::command]
 pub async fn install(
+    app: tauri::AppHandle,
+    auto_backup: bool,
     ticket: u64,
     confirmation: String,
     custom_confirmed: bool,
@@ -344,7 +346,7 @@ pub async fn install(
 ) -> Result<String, String> {
     tauri::async_runtime::spawn_blocking(move || {
         let _lock = lock()?;
-        let job = READY.lock().unwrap().take().ok_or("@deck:again")?;
+        let mut job = READY.lock().unwrap().take().ok_or("@deck:again")?;
         if !allowed_chip(&job.product, &flash_id) {
             return Err("@deck:chipUnknown".into());
         }
@@ -358,6 +360,26 @@ pub async fn install(
         }
         ACTIVE.store(true, Ordering::SeqCst);
         let _guard = Guard;
+        if auto_backup {
+            let _ = progress.send("backupBegin".into());
+            if transfer::selected()? != job.port {
+                return Err("@deck:deviceChanged".into());
+            }
+            let (socket, _) = transfer::profile_keys(&job.port);
+            let short = if job.before.len() > 8 {
+                job.before[..8].to_owned()
+            } else {
+                job.before.clone()
+            };
+            let (report, back) = reader::session(app, true, None, socket, short, false, &progress)?;
+            check_return(&report, &job.before, &job.product)?;
+            job.port = back;
+            let _ = progress.send(format!(
+                "backupOK:{}",
+                report["saved"]["file"].as_str().unwrap_or_default()
+            ));
+        }
+        let _ = progress.send("flashBegin".into());
         transfer::install(&job.port, &job.before, &job.product, &job.bytes, |s| {
             let _ = progress.send(s);
         })?;
@@ -448,4 +470,30 @@ fn v09_guard() {
     }
     assert!(allowed_chip("FM-1_009", "0X856014"));
     assert!(allowed_chip("FM-1_016", ""));
+}
+
+fn check_return(report: &Value, before: &str, product: &str) -> Result<(), String> {
+    if !report["saved"]["sha"]
+        .as_str()
+        .is_some_and(|s| s.len() == 64 && s.bytes().all(|c| c.is_ascii_hexdigit()))
+    {
+        return Err("@deck:badBackup".into());
+    }
+    if report["after"] != before {
+        return Err("@deck:firmwareChanged".into());
+    }
+    if matches!(product, "FM-1_009" | "FM-1_014") && report["chip"] != "0x856014" {
+        return Err("@deck:blockedChip".into());
+    }
+    Ok(())
+}
+#[test]
+fn automatic_backup_gate() {
+    let mut info =
+        serde_json::json!({"after":"FM-1_918","chip":"0xB36014","saved":{"sha":"a".repeat(64)}});
+    assert!(check_return(&info, "FM-1_918", "FM-1_918").is_ok());
+    assert!(check_return(&info, "FM-1_918", "FM-1_014").is_err());
+    assert!(check_return(&info, "FM-1_900", "FM-1_918").is_err());
+    info["saved"] = Value::Null;
+    assert!(check_return(&info, "FM-1_918", "FM-1_918").is_err());
 }

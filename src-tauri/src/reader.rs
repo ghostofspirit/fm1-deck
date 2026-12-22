@@ -186,6 +186,7 @@ pub async fn read_flash_id(
     progress: tauri::ipc::Channel<String>,
 ) -> Res<Value> {
     tauri::async_runtime::spawn_blocking(move || {
+        let _lock = portal::lock()?;
         session(
             app,
             backup,
@@ -193,8 +194,9 @@ pub async fn read_flash_id(
             socket,
             expected,
             manual,
-            progress,
+            &progress,
         )
+        .map(|(summary, _)| summary)
     })
     .await
     .map_err(|e| e.to_string())?
@@ -257,16 +259,15 @@ fn await_midi(root: &Path, reset_ok: bool) -> Res<(transfer::Port, String)> {
     }
 }
 
-fn session(
+pub(super) fn session(
     app: tauri::AppHandle,
     backup: bool,
     restore_request: Option<Value>,
     socket: String,
     expected: String,
     manual: bool,
-    progress: tauri::ipc::Channel<String>,
-) -> Res<Value> {
-    let _lock = portal::lock()?;
+    progress: &tauri::ipc::Channel<String>,
+) -> Res<(Value, transfer::Port)> {
     let tool = helper()?;
     let dir = if backup || restore_request.is_some() {
         backups::folder(&app)?
@@ -315,7 +316,7 @@ fn session(
         .into());
     }
     let _ = progress.send("readerCheck".into());
-    let result = (|| -> Res<(String, String, Value)> {
+    let result = (|| -> Res<(String, String, Value, String)> {
         let output = run(
             &tool,
             if saving { "backup" } else { "info" },
@@ -350,7 +351,13 @@ fn session(
             let _ = progress.send("restoreWriting".into());
             restore(&tool, &device.0, &dir, old)?;
         }
-        Ok((chip, unit, saved))
+        let firmware = output
+            .lines()
+            .find_map(|line| line.trim().strip_prefix("firmware "))
+            .unwrap_or("")
+            .trim()
+            .to_owned();
+        Ok((chip, unit, saved, firmware))
     })();
     if matches!(&result,Err(e) if e=="@deck:restoreFailed") {
         return Err("@deck:restoreFailed".into());
@@ -362,15 +369,19 @@ fn session(
     // libusb may report the disconnect caused by a successful reset.
     // Never send another reset. Confirm on the original physical port.
     let reset = run(&tool, "restart", &device.0, None);
-    let (chip, unit, saved) = result?;
+    let (chip, unit, saved, firmware) = result?;
     let (back, id) = await_midi(root, reset.is_ok())?;
     if copy.is_none() && !id.starts_with(&expected) {
         return Err("@deck:connectionChanged".into());
     }
-    portal::remember_chip(Some((back, u32::from_str_radix(&chip[2..], 16).unwrap())));
-    Ok(
-        serde_json::json!({"chip":chip,"unit":unit,"saved":saved,"after":id,"restored":copy.is_some()}),
-    )
+    portal::remember_chip(Some((
+        back.clone(),
+        u32::from_str_radix(&chip[2..], 16).unwrap(),
+    )));
+    Ok((
+        serde_json::json!({"chip":chip,"unit":unit,"saved":saved,"firmware":firmware,"after":id,"restored":copy.is_some()}),
+        back,
+    ))
 }
 
 #[test]

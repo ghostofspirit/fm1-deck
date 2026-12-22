@@ -105,6 +105,29 @@ fn candidate(s: &str) -> bool {
     .iter()
     .any(|k| n.contains(k))
 }
+// Felucca editor ED_INFO is a read-only query. FM-1_918 alone cannot
+// distinguish patch releases. Only ask ports that identify as Felucca.
+const ED_INFO: &[u8] = &[0xf0, 0x7d, 0x46, 0x4c, 1, 0xf7];
+fn felucca_version(packet: &[u8]) -> Option<String> {
+    let body = packet.strip_prefix(&ED_INFO[..5])?.strip_suffix(&[0xf7])?;
+    let name = std::str::from_utf8(&body[..body.iter().position(|b| *b == 0)?]).ok()?;
+    let version = name.strip_prefix("FELUCCA v")?;
+    (version.len() <= 24
+        && version.split('.').count() == 3
+        && version
+            .split('.')
+            .all(|v| !v.is_empty() && v.bytes().all(|c| c.is_ascii_digit())))
+    .then(|| version.to_owned())
+}
+#[test]
+fn editor_identity() {
+    let mut p = ED_INFO[..5].to_vec();
+    p.extend(b"FELUCCA v1.8.5\0\x01\xf7");
+    assert_eq!(felucca_version(&p).as_deref(), Some("1.8.5"));
+    p[4] = 2;
+    assert!(felucca_version(&p).is_none());
+    assert!(felucca_version(ED_INFO).is_none());
+}
 fn probe(only_list: bool) -> Result<String, String> {
     let _lock = portal::lock()?;
     let mut i = MidiInput::new("Deck Input").map_err(|e| e.to_string())?;
@@ -143,14 +166,18 @@ fn probe(only_list: bool) -> Result<String, String> {
         .as_ref()
         .map(transfer::profile_keys)
         .unwrap_or_default();
-    let (ip, op, _) = pairs.pop().ok_or("@deck:connect")?;
+    let (ip, op, name) = pairs.pop().ok_or("@deck:connect")?;
     let (tx, rx) = mpsc::channel();
     let (info, reply) = mpsc::channel();
+    let (versions, version_rx) = mpsc::channel();
     let _input = i
         .connect(
             &ip,
             "Deck Read",
             move |_, p, _| {
+                if let Some(v) = felucca_version(p) {
+                    let _ = versions.send(v);
+                }
                 if let Some(chip) = jedec(p) {
                     let _ = info.send(chip);
                 }
@@ -166,14 +193,26 @@ fn probe(only_list: bool) -> Result<String, String> {
     for _ in 0..2 {
         out.send(QUERY).map_err(|e| e.to_string())?;
         if let Ok(id) = rx.recv_timeout(Duration::from_secs(1)) {
+            let version = if id.starts_with("FM-1_")
+                && name.to_ascii_lowercase().contains("felucca")
+                && out.send(ED_INFO).is_ok()
+            {
+                version_rx
+                    .recv_timeout(Duration::from_millis(450))
+                    .unwrap_or_default()
+            } else {
+                String::new()
+            };
             let request = transfer::encode(&[0, 89, 18, 0, 0, 0, 255]);
             if out.send(&request).is_ok() {
                 if let Ok((chip, unit)) = reply.recv_timeout(Duration::from_millis(650)) {
                     portal::remember_chip(detected_port.map(|port| (port, chip)));
-                    return Ok(format!("{id}|0x{chip:06X}|{unit}|{socket}|{serial}"));
+                    return Ok(format!(
+                        "{id}|0x{chip:06X}|{unit}|{socket}|{serial}|{version}"
+                    ));
                 }
             }
-            return Ok(format!("{id}|||{socket}|{serial}"));
+            return Ok(format!("{id}|||{socket}|{serial}|{version}"));
         }
     }
     Err("@deck:noReply".into())

@@ -25,7 +25,7 @@ dialog.addEventListener('close',()=>{
 dialog.oncancel=e=>{if(transferring)e.preventDefault()};
 function showFactory(){
  modal(t('factory'),'<p>'+t('factoryDesc')+'</p>'+factoryReleases.map(f=>
-  '<div class="stockRow"><div><strong>'+f.version+'</strong><small>'+t(f.id==='stock16'?'factoryLatest':f.id==='stock09'?'archive09':f.id==='stock14'?'legacy':'factoryOriginal')+' · '+f.product+(restricted(f.product)?' · '+t('blockedChip'):'')+'</small></div><button class="fileChoice">'+t('fileChoice')+'</button><button class="on webChoice">'+t('portalChoice')+'</button></div>'
+  '<div class="stockRow"><div><strong>'+f.version+(f.product===connectedId?' · '+t('installedVersion'):hasUpdate(f)?' · '+t('newer'):'')+'</strong><small>'+t(f.id==='stock16'?'factoryLatest':f.id==='stock09'?'archive09':f.id==='stock14'?'legacy':'factoryOriginal')+' · '+f.product+(restricted(f.product)?' · '+t('blockedChip'):'')+'</small></div><button class="fileChoice">'+t('fileChoice')+'</button><button class="on webChoice">'+t('portalChoice')+'</button></div>'
  ).join('')+'<p>'+link('https://www.m-vave.com/product?id=fm-1',t('vendor')+' ↗')+'</p>');
  dialog.querySelectorAll('.stockRow').forEach((row,i)=>{
   if(restricted(factoryReleases[i].product))row.querySelectorAll('button').forEach(b=>b.disabled=true);
@@ -34,8 +34,8 @@ function showFactory(){
  });
 }
 function show(f){
- const options=f.editorOnly?'':('<div id="options" class="line">'+(canFlash(f)?'<button class="on" id="portal">'+t('portalChoice')+'</button>':'')+'<button id="local">'+t('fileChoice')+'</button></div>');
- modal(f.name,'<p>'+maker(f)+' · '+esc(f.version)+' · '+esc(f.lic||genre(f))+'</p>'+pic(f)+badge(f)+stats(f)+options+
+ const options=f.editorOnly?'':('<div id="options" class="line">'+(canFlash(f)?'<button class="on" id="portal">'+t(hasUpdate(f)?'updateNow':'portalChoice')+'</button>':'')+'<button id="local">'+t('fileChoice')+'</button></div>');
+ modal(f.name,'<p>'+maker(f)+' · '+esc(f.version)+' · '+esc(f.lic||genre(f))+'</p>'+versionBadge(f,true)+pic(f)+badge(f)+stats(f)+options+
   '<p id="notice">'+t(f.editorOnly?'notVerified':canFlash(f)?'explain':'unsupported')+'</p><p>'+esc(f.what)+'</p><div class="line">'+demo(f)+link(f.release,t('release'))+link(f.page||base+'#fw-'+encodeURIComponent(f.id),f.page?'FM1 Editor':'Hub')+'<button id="save" aria-label="'+t('favorite')+'">'+heart(f)+'</button></div>');
  el('save').onclick=()=>{toggle(f);el('save').textContent=heart(f)};
  if(el('portal'))el('portal').onclick=()=>prepareFlash(f);
@@ -107,13 +107,33 @@ async function prepareFlash(f,file=null){
    approval.textContent=job.name+' '+job.version+' · '+translateMessage(job.issue);
    return;
   }
-  approval.innerHTML='<strong>'+esc(job.name)+' '+esc(job.version)+'</strong><p>'+esc(job.before)+' → '+esc(job.product)+'</p>'+
+  const currentFw=currentRelease();
+  const actual=currentFw&&job.before===connectedId&&currentVersion(currentFw);
+  const from=actual?currentFw.name+' '+actual:job.before;
+  const to=job.custom?job.product:job.name+' '+job.version;
+  approval.innerHTML='<strong>'+esc(from)+' → '+esc(to)+'</strong>'+
     (job.custom?'<label class="legacy"><input id="custom" type="checkbox"> '+t('trustFile')+'</label>':'')+
+    '<div class="backupOption"><label class="legacy"><input id="autoBackup" type="checkbox" checked> '+t('autoCopy')+'</label><small id="backupHint">'+t('autoHelp')+'</small></div>'+
     '<p>'+t('risk')+(job.stock?' '+t('bootNotice'):'')+'</p>'+
     (job.product==='FM-1_009'&&!directChip?'<p>'+t('chipUnknown')+'</p><label>'+t('flashLabel')+'<input id="flashId" autocomplete="off" spellcheck="false" maxlength="8"></label>':'')+
     (job.legacy?'<label class="legacy"><input id="legacy" type="checkbox"> '+t('chipConfirm')+'</label>':'')+'<label>'+t('prompt')+'<input id="confirm" autocomplete="off" spellcheck="false"></label><button disabled id="write">'+t('write')+'</button>';
   const input=el('confirm'),write=el('write');
-  const copies=document.createElement('button');copies.textContent=t('backupMenu');copies.onclick=showBackups;approval.prepend(copies);
+  const copies=document.createElement('button');
+  copies.textContent=t('backupFolder');
+  copies.onclick=async()=>{
+   copies.disabled=true;
+   try{if(await call('choose_folder'))copies.textContent=t('folderChosen')}
+   catch(err){el('notice').textContent=translateMessage(err)}
+   finally{copies.disabled=false}
+  };
+  el('backupHint').after(copies);
+  const backupBox=el('autoBackup');
+  backupBox.onchange=()=>{
+   copies.hidden=!backupBox.checked;
+   write.textContent=t(backupBox.checked?'copyAndWrite':'write');
+   el('backupHint').textContent=t(backupBox.checked?'autoHelp':'noCopy');
+  };
+  backupBox.onchange();
   input.oninput=()=>write.disabled=input.value!==t('word')||(job.legacy&&!el('legacy').checked)||(job.custom&&!el('custom').checked)||(job.product==='FM-1_009'&&!directChip&&!/^(0x)?856014$/i.test(el('flashId').value));
   if(el('flashId'))el('flashId').oninput=input.oninput;
   if(job.custom)el('custom').onchange=input.oninput;
@@ -135,21 +155,31 @@ async function writeFlash(job,confirmation,approval){
  if(job.product==='FM-1_009'&&!/^(0x)?856014$/i.test(flashId))return;
  const legacyConfirmed=!!el('legacy')?.checked;
  if(transferring||preparing||confirmation!==t('word')||(job.legacy&&!legacyConfirmed))return;
+ const autoBackup=el('autoBackup').checked;
  transferring=true;
+ let started=false,copy='';
  const progress=new window.__TAURI__.core.Channel();
  progress.onmessage=message=>{
-  if(transferring)progressStep(message==='@deck:reboot'?4:3,message);
+  if(!transferring)return;
+  if(message.startsWith('backupOK:')){
+   copy=t('copyDone')+' · '+message.slice(9);
+   approval.textContent=copy;
+  }else if(message==='flashBegin'){
+   started=true;progressStep(3,t('recheck'));
+  }else if(!started){
+   progressStep(2,t(message==='readerCheck'?'backupCheck':message));
+  }else progressStep(message==='@deck:reboot'?4:3,message);
  };
  approval.textContent=t('wait');
  el('close').disabled=true;
- progressStep(3,t('recheck'));
+ progressStep(autoBackup?2:3,t(autoBackup?'autoCopy':'recheck'));
  try{
-  const id=await call('install',{ticket:job.ticket,confirmation,legacyConfirmed,flashId,customConfirmed,progress});
+  const id=await call('install',{ticket:job.ticket,confirmation,legacyConfirmed,flashId,customConfirmed,autoBackup,progress});
   progressStep(5,t('completed')+id+'.');
-  approval.replaceChildren();
+  approval.textContent=copy;
  }catch(err){
-  el('notice').textContent=t('unconfirmed')+translateMessage(err);
-  approval.textContent=t('retryWarning');
+  el('notice').textContent=(started?t('unconfirmed'):'')+translateMessage(err);
+  approval.textContent=(copy?copy+' · ':'')+t(started?'retryWarning':autoBackup?'copyFailed':'notInstalled');
  }finally{
   transferring=false;el('close').disabled=false;scan(true);
  }

@@ -19,14 +19,14 @@ Choose one package. The packages are unsigned. Download SHA256SUMS alongside you
 ### Fedora 45 · RPM
 
 ```sh
-sudo dnf install ./fm1-deck-0.6.0-1.fc45.x86_64.rpm
+sudo dnf install ./fm1-deck-0.7.0-1.fc45.x86_64.rpm
 fm1-deck
 ```
 
 ### Flatpak · GNOME Platform 51
 
 ```sh
-flatpak install --user ./fm1-deck-0.6.0-x86_64.flatpak
+flatpak install --user ./fm1-deck-0.7.0-x86_64.flatpak
 flatpak run studio.serotoninja.fm1deck
 ```
 
@@ -52,6 +52,12 @@ Flash ID identifies the memory model. Many units share it. A missing reading alo
 Check the profile name when swapping instruments on the same port. Profiles stay local and guide catalog filtering. V09 still requires a direct reading or manual ID verification.
 
 **Flash ID → Guided check** walks through power-on with PLAY. Deck checks the MIDI response on reconnection. If Felucca or SLOOP loads normally, click **Wait for OCT** and hold OCT− and OCT+ together for five seconds until the countdown ends. Deck waits for the USB loader for one minute. Automatic reading needs no key presses.
+
+### Updates and automatic backups
+
+Deck compares the exact running version against the local catalog. Felucca exposes its version through MIDI ED_INFO. Factory releases use their release number. Other firmware needs a unique match and an exact name and version after a loader read. Unknown versions never inherit the catalog version. Refresh the catalog to check for releases.
+
+**Back up before flashing** is checked by default. Save edits on the synth first. Before writing, Deck restarts the synth, verifies the backup and checks the returning device and running firmware. A failed check stops the installation. Opting out applies to that installation only.
 
 ### Backups and restore
 
