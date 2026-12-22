@@ -1,5 +1,5 @@
 {
- "productName":"FM-1 Deck","version":"0.5.0","identifier":"studio.serotoninja.fm1deck",
+ "productName":"FM-1 Deck","version":"0.6.0","identifier":"studio.serotoninja.fm1deck",
  "build":{"frontendDist":"../ui"},
  "app":{"withGlobalTauri":true,"windows":[{"title":"FM-1 Deck","width":1260,"height":820,"minWidth":760,"minHeight":520,"dragDropEnabled":false}],
  "security":{"csp":"default-src 'self'; connect-src ipc: http://ipc.localhost; img-src 'self' blob: data:; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'"}},

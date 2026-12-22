@@ -139,7 +139,7 @@ async function scan(force=false){
  const id=await call('detect',{list:false});
  identify(id);showDevice();
  }catch(e){resetProfile();connectedId=null;showDevice();statusKey='error';lastMidiError=e;status('MIDI · '+translateMessage(e))}
- finally{scanning=false;if(changed&&dialog.open&&el('profilePanel'))chipPanel();if(data.length&&scan.last!==flashChip){scan.last=flashChip;render()}}
+ finally{scanning=false;if(changed&&dialog.open){if(el('profilePanel'))chipPanel();else if(el('playWait'))guideNext();}if(data.length&&scan.last!==flashChip){scan.last=flashChip;render()}}
 }
 let transferring=false;
 el('usb').onclick=()=>scan(true);

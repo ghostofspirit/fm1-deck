@@ -375,7 +375,7 @@ mod tests {
 }
 
 // M-Flasher's soft download request is distinct from the firmware write mode.
-pub(super) fn enter_reader(socket: &str, expected: &str) -> Res<Port> {
+pub(super) fn enter_reader(socket: &str, expected: &str, manual: bool) -> Res<Port> {
     let p = selected()?;
     if profile_keys(&p).0 != socket || !expected.starts_with("FM-1_") {
         return Err("@deck:connectionChanged".into());
@@ -384,7 +384,9 @@ pub(super) fn enter_reader(socket: &str, expected: &str) -> Res<Port> {
     if ask(&mut device, QUERY)? != expected || selected()? != p {
         return Err("@deck:connectionChanged".into());
     }
-    device.send(&[0xf0, 0x22, 0x24, 0x35, 0x7d, 0xf7])?;
+    if !manual {
+        device.send(&[0xf0, 0x22, 0x24, 0x35, 0x7d, 0xf7])?;
+    }
     Ok(p)
 }
 impl Port {

@@ -113,6 +113,7 @@ async function prepareFlash(f,file=null){
     (job.product==='FM-1_009'&&!directChip?'<p>'+t('chipUnknown')+'</p><label>'+t('flashLabel')+'<input id="flashId" autocomplete="off" spellcheck="false" maxlength="8"></label>':'')+
     (job.legacy?'<label class="legacy"><input id="legacy" type="checkbox"> '+t('chipConfirm')+'</label>':'')+'<label>'+t('prompt')+'<input id="confirm" autocomplete="off" spellcheck="false"></label><button disabled id="write">'+t('write')+'</button>';
   const input=el('confirm'),write=el('write');
+  const copies=document.createElement('button');copies.textContent=t('backupMenu');copies.onclick=showBackups;approval.prepend(copies);
   input.oninput=()=>write.disabled=input.value!==t('word')||(job.legacy&&!el('legacy').checked)||(job.custom&&!el('custom').checked)||(job.product==='FM-1_009'&&!directChip&&!/^(0x)?856014$/i.test(el('flashId').value));
   if(el('flashId'))el('flashId').oninput=input.oninput;
   if(job.custom)el('custom').onchange=input.oninput;

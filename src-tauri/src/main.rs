@@ -5,6 +5,7 @@ use std::{fs, process::Command, sync::mpsc, time::Duration};
 use tauri::Manager;
 const SNAP: &str = include_str!("../../catalog.json");
 const QUERY: &[u8] = &[240, 0, 50, 69, 0, 0, 0, 64, 127, 247];
+mod backups;
 mod local;
 mod portal;
 mod reader;
@@ -419,6 +420,8 @@ fn main() {
             system_language,
             reader::read_flash_id,
             reader::reader_ready,
+            backups::backups,
+            backups::choose_folder,
             catalog,
             detect,
             portal::prepare_file,

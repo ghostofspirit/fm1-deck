@@ -28,8 +28,9 @@ tar -C "$tmp" -czf "$tmp/rpm/SOURCES/payload.tar.gz" payload
 rpmbuild --define "_buildhost localhost" --define "_topdir $tmp/rpm" -bb packaging/fm1-deck.spec
 flatpak build-init "$tmp/app" "$id" org.gnome.Platform org.gnome.Platform 51
 cp -a "$p/bin" "$p/share" "$tmp/app/files/"
+bash packaging/usb-reader.sh "$tmp/app/files"
 flatpak build-finish --command=fm1-deck --share=network --share=ipc \
-  --socket=wayland --socket=fallback-x11 --socket=pulseaudio --device=dri "$tmp/app"
+  --socket=wayland --socket=fallback-x11 --socket=pulseaudio --device=dri --device=usb --filesystem=xdg-download/FM1-Backups:create "$tmp/app"
 flatpak build-export "$tmp/repo" "$tmp/app" stable
 bundle="fm1-deck-$version-x86_64.flatpak"
 flatpak build-bundle --runtime-repo=https://flathub.org/repo/flathub.flatpakrepo \

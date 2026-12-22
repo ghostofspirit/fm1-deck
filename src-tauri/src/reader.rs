@@ -1,4 +1,4 @@
-// Fixed, read-only M-Flasher 0.13.0 interface. Never forward arbitrary CLI arguments.
+// Fixed M-Flasher 0.13.0 interface. Never forward arbitrary CLI arguments.
 use super::*;
 use std::{
     path::{Path, PathBuf},
@@ -19,9 +19,21 @@ impl Drop for Guard {
     }
 }
 
+fn flatpak() -> bool {
+    Path::new("/.flatpak-info").exists()
+}
 fn helper() -> Res<PathBuf> {
-    if Path::new("/.flatpak-info").exists() {
-        return Err("@deck:readerSandbox".into());
+    if flatpak() {
+        if !Path::new("/dev/bus/usb").is_dir() {
+            return Err("@deck:readerSandbox".into());
+        }
+        let dir = Path::new("/app/libexec/fm1-deck");
+        let path = dir.join("m-flasher");
+        let bin = fs::read(&path).map_err(|_| "@deck:readerMissing")?;
+        if format!("{:x}", Sha256::digest(bin)) != attr(dir, "m-flasher.sha256") {
+            return Err("@deck:readerMissing".into());
+        }
+        return Ok(path);
     }
     let exe = std::env::current_exe().map_err(|_| "@deck:readerMissing")?;
     let dir = exe.parent().ok_or("@deck:readerMissing")?;
@@ -55,6 +67,17 @@ fn attr(p: &Path, key: &str) -> String {
         .trim()
         .to_owned()
 }
+fn usb_address(bus: &str, dev: &str) -> Option<(String, String)> {
+    let bus = bus.parse::<u8>().ok()?;
+    let addr = dev.parse::<u8>().ok()?;
+    if bus == 0 || addr == 0 {
+        return None;
+    }
+    Some((
+        format!("usb:{bus}-{addr}"),
+        format!("/dev/bus/usb/{bus:03}/{addr:03}"),
+    ))
+}
 fn target(root: &Path) -> Option<(String, String)> {
     if attr(root, "idVendor") != "4c4a" || attr(root, "idProduct") != "8057" {
         return None;
@@ -62,6 +85,9 @@ fn target(root: &Path) -> Option<(String, String)> {
     let generation = attr(root, "devnum");
     if generation.is_empty() {
         return None;
+    }
+    if flatpak() {
+        return usb_address(&attr(root, "busnum"), &generation);
     }
     let mut devices = fs::read_dir("/sys/class/scsi_generic")
         .ok()?
@@ -79,33 +105,48 @@ fn target(root: &Path) -> Option<(String, String)> {
     let dev = devices.next()?;
     devices.next().is_none().then_some((dev, generation))
 }
-fn run(tool: &Path, op: &str, path: &str) -> Res<String> {
-    let mut child = Command::new(tool)
-        .args([op, "--device", path])
-        .stdin(Stdio::null())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::null())
-        .spawn()
-        .map_err(|_| "@deck:readerMissing")?;
-    let start = Instant::now();
-    loop {
-        if let Ok(Some(_)) = child.try_wait() {
-            break;
-        }
-        if start.elapsed() > Duration::from_secs(75) {
-            let _ = child.kill();
-            let _ = child.wait();
-            return Err("@deck:readerFailed".into());
-        }
-        sleep(Duration::from_millis(100));
+fn run(tool: &Path, op: &str, path: &str, folder: Option<&Path>) -> Res<String> {
+    let mut command = Command::new(tool);
+    command.args([op, "--device", path]);
+    if let Some(dir) = folder {
+        command.arg(dir);
     }
-    let out = child.wait_with_output().map_err(|_| "@deck:readerFailed")?;
+    let out = command
+        .stdin(Stdio::null())
+        .output()
+        .map_err(|_| "@deck:readerMissing")?;
     if !out.status.success() {
         return Err("@deck:readerFailed".into());
     }
     Ok(String::from_utf8_lossy(&out.stdout).into_owned())
 }
-fn parse(s: &str) -> Res<(String, String)> {
+
+fn restore(tool: &Path, device: &str, dir: &Path, copy: &backups::CopyInfo) -> Res<()> {
+    // Stage exactly the bytes verified before entering download mode.
+    let temp = tempfile::tempdir().map_err(|_| "@deck:folderError")?;
+    let image = temp.path().join("verified.bin");
+    fs::write(&image, &copy.data).map_err(|_| "@deck:folderError")?;
+    fs::write(image.with_extension("json"), &copy.meta).map_err(|_| "@deck:folderError")?;
+    let out = Command::new(tool)
+        .arg("restore")
+        .arg(image)
+        .args([
+            "--device",
+            device,
+            "--keep-bootloader",
+            "--yes",
+            "--backup-dir",
+        ])
+        .arg(dir)
+        .stdin(Stdio::null())
+        .output()
+        .map_err(|_| "@deck:restoreFailed")?;
+    if !out.status.success() {
+        return Err("@deck:restoreFailed".into());
+    }
+    Ok(())
+}
+pub(super) fn parse(s: &str) -> Res<(String, String)> {
     let field = |k: &str| {
         s.lines()
             .find_map(|line| {
@@ -136,54 +177,24 @@ fn parse(s: &str) -> Res<(String, String)> {
 }
 #[tauri::command]
 pub async fn read_flash_id(
+    app: tauri::AppHandle,
+    backup: bool,
+    restore_request: Option<Value>,
     socket: String,
     expected: String,
+    manual: bool,
     progress: tauri::ipc::Channel<String>,
 ) -> Res<Value> {
     tauri::async_runtime::spawn_blocking(move || {
-        let _lock = portal::lock()?;
-        let tool = helper()?;
-        BUSY.store(true, Ordering::SeqCst);
-        let _guard = Guard;
-        let port = transfer::enter_reader(&socket, &expected)?;
-        let root = port.usb_root();
-        let _ = progress.send("readerWait".into());
-        let start = Instant::now();
-        let device = loop {
-            if let Some(device) = target(root) {
-                break device;
-            }
-            if start.elapsed() > Duration::from_secs(18) {
-                return Err("@deck:readerTimeout".into());
-            }
-            sleep(Duration::from_millis(200));
-        };
-        sleep(Duration::from_millis(650));
-        if target(root).as_ref() != Some(&device) {
-            return Err("@deck:connectionChanged".into());
-        }
-        if fs::OpenOptions::new()
-            .read(true)
-            .write(true)
-            .open(&device.0)
-            .is_err()
-        {
-            return Err("@deck:readerAccess".into());
-        }
-        let _ = progress.send("readerCheck".into());
-        let result = run(&tool, "info", &device.0).and_then(|s| parse(&s));
-        if target(root).as_ref() != Some(&device) {
-            return Err("@deck:connectionChanged".into());
-        }
-        let _ = progress.send("readerReturn".into());
-        run(&tool, "restart", &device.0)?;
-        let (chip, unit) = result?;
-        let (back, id) = transfer::inspect()?;
-        if back.usb_root() != root || !id.starts_with(&expected) {
-            return Err("@deck:connectionChanged".into());
-        }
-        portal::remember_chip(Some((back, u32::from_str_radix(&chip[2..], 16).unwrap())));
-        Ok(serde_json::json!({"chip":chip,"unit":unit}))
+        session(
+            app,
+            backup,
+            restore_request,
+            socket,
+            expected,
+            manual,
+            progress,
+        )
     })
     .await
     .map_err(|e| e.to_string())?
@@ -208,4 +219,190 @@ pub async fn reader_ready() -> Res<()> {
     tauri::async_runtime::spawn_blocking(|| helper().map(|_| ()))
         .await
         .map_err(|e| e.to_string())?
+}
+
+#[test]
+fn usb_addresses() {
+    assert_eq!(
+        usb_address("1", "16"),
+        Some(("usb:1-16".into(), "/dev/bus/usb/001/016".into()))
+    );
+    for bad in ["0", "-1", "256", "../sg0", ""] {
+        assert!(usb_address("1", bad).is_none())
+    }
+}
+
+fn await_midi(root: &Path, reset_ok: bool) -> Res<(transfer::Port, String)> {
+    let start = Instant::now();
+    loop {
+        if let Ok(p) = transfer::selected() {
+            if p.usb_root() != root {
+                return Err("@deck:connectionChanged".into());
+            }
+            if let Ok((back, id)) = transfer::inspect() {
+                if back == p {
+                    return Ok((back, id));
+                }
+            }
+        }
+        if start.elapsed() > Duration::from_secs(12) {
+            return Err(if reset_ok {
+                "@deck:readerNoMidi"
+            } else {
+                "@deck:readerFailed"
+            }
+            .into());
+        }
+        sleep(Duration::from_millis(300));
+    }
+}
+
+fn session(
+    app: tauri::AppHandle,
+    backup: bool,
+    restore_request: Option<Value>,
+    socket: String,
+    expected: String,
+    manual: bool,
+    progress: tauri::ipc::Channel<String>,
+) -> Res<Value> {
+    let _lock = portal::lock()?;
+    let tool = helper()?;
+    let dir = if backup || restore_request.is_some() {
+        backups::folder(&app)?
+    } else {
+        PathBuf::new()
+    };
+    let copy = restore_request
+        .as_ref()
+        .map(|r| backups::selected(&dir, r))
+        .transpose()?;
+    let saving = backup || copy.is_some();
+    if saving {
+        fs::create_dir_all(&dir).map_err(|_| "@deck:folderError")?;
+        let _test = tempfile::NamedTempFile::new_in(&dir).map_err(|_| "@deck:folderError")?;
+    }
+    BUSY.store(true, Ordering::SeqCst);
+    let _guard = Guard;
+    let port = transfer::enter_reader(&socket, &expected, manual)?;
+    let root = port.usb_root();
+    let _ = progress.send(if manual { "octWait" } else { "readerWait" }.into());
+    let start = Instant::now();
+    let device = loop {
+        if let Some(device) = target(root) {
+            break device;
+        }
+        if start.elapsed() > Duration::from_secs(if manual { 60 } else { 18 }) {
+            return Err("@deck:readerTimeout".into());
+        }
+        sleep(Duration::from_millis(200));
+    };
+    sleep(Duration::from_millis(650));
+    if target(root).as_ref() != Some(&device) {
+        return Err("@deck:connectionChanged".into());
+    }
+    if fs::OpenOptions::new()
+        .read(true)
+        .write(true)
+        .open(if flatpak() { &device.1 } else { &device.0 })
+        .is_err()
+    {
+        return Err(if flatpak() {
+            "@deck:usbAccess"
+        } else {
+            "@deck:readerAccess"
+        }
+        .into());
+    }
+    let _ = progress.send("readerCheck".into());
+    let result = (|| -> Res<(String, String, Value)> {
+        let output = run(
+            &tool,
+            if saving { "backup" } else { "info" },
+            &device.0,
+            saving.then_some(dir.as_path()),
+        )?;
+        let (chip, unit) = parse(&output)?;
+        let mut saved = Value::Null;
+        if saving {
+            let path = Path::new(
+                output
+                    .lines()
+                    .find_map(|l| l.strip_prefix("Backup saved: "))
+                    .ok_or("@deck:badBackup")?,
+            );
+            if path.parent() != Some(dir.as_path()) {
+                return Err("@deck:badBackup".into());
+            }
+            let fresh = backups::verify(path)?;
+            if fresh.chip != chip || fresh.unit != unit {
+                return Err("@deck:badBackup".into());
+            }
+            saved = fresh.display;
+        }
+        if let Some(old) = &copy {
+            if old.unit != unit || old.chip != chip {
+                return Err("@deck:otherUnit".into());
+            }
+            if target(root).as_ref() != Some(&device) {
+                return Err("@deck:connectionChanged".into());
+            }
+            let _ = progress.send("restoreWriting".into());
+            restore(&tool, &device.0, &dir, old)?;
+        }
+        Ok((chip, unit, saved))
+    })();
+    if matches!(&result,Err(e) if e=="@deck:restoreFailed") {
+        return Err("@deck:restoreFailed".into());
+    }
+    if target(root).as_ref() != Some(&device) {
+        return Err("@deck:connectionChanged".into());
+    }
+    let _ = progress.send("readerReturn".into());
+    // libusb may report the disconnect caused by a successful reset.
+    // Never send another reset. Confirm on the original physical port.
+    let reset = run(&tool, "restart", &device.0, None);
+    let (chip, unit, saved) = result?;
+    let (back, id) = await_midi(root, reset.is_ok())?;
+    if copy.is_none() && !id.starts_with(&expected) {
+        return Err("@deck:connectionChanged".into());
+    }
+    portal::remember_chip(Some((back, u32::from_str_radix(&chip[2..], 16).unwrap())));
+    Ok(
+        serde_json::json!({"chip":chip,"unit":unit,"saved":saved,"after":id,"restored":copy.is_some()}),
+    )
+}
+
+#[test]
+fn restore_arguments_and_snapshot() {
+    use std::os::unix::fs::PermissionsExt;
+    // A fake CLI only inspects its inputs. No device is opened.
+    let folder = tempfile::tempdir().unwrap();
+    let tool = folder.path().join("mock");
+    fs::write(
+        &tool,
+        r#"#!/bin/sh
+set -eu
+test "$1" = restore
+test "$(cat "$2")" = verified
+test "$(cat "${2%.bin}.json")" = metadata
+test "$3" = --device
+test "$4" = fake
+test "$5" = --keep-bootloader
+test "$6" = --yes
+test "$7" = --backup-dir
+test -d "$8"
+"#,
+    )
+    .unwrap();
+    fs::set_permissions(&tool, fs::Permissions::from_mode(0o700)).unwrap();
+    let copy = backups::CopyInfo {
+        data: b"verified".to_vec(),
+        meta: b"metadata".to_vec(),
+        unit: String::new(),
+        chip: String::new(),
+        display: Value::Null,
+    };
+    restore(&tool, "fake", folder.path(), &copy).unwrap();
+    assert!(restore(&tool, "wrong", folder.path(), &copy).is_err());
 }

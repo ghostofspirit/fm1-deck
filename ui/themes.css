@@ -109,3 +109,6 @@ article .support{padding:6px 15px 0}
 #manualInfo{margin-top:10px;font-size:13px}
 #manualChip{width:125px;font:15px monospace;margin:10px 12px 10px 0}
 #profilePanel .line button{font-size:14px}
+#backupList .stockRow>div{min-width:0;overflow-wrap:anywhere;flex:1 1 270px}
+#restoreConfirm{display:block;width:100%;margin:12px 0}
+#playWait{color:var(--accent)}
