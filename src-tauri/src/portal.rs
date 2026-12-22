@@ -5,6 +5,7 @@ use std::sync::{
 };
 use std::time::Instant;
 struct Prepared {
+    needs_word: bool,
     custom: bool,
     ticket: u64,
     created: Instant,
@@ -246,21 +247,21 @@ fn stage(f: Value, bytes: Vec<u8>, stock: bool, custom: bool) -> Result<Value, S
             return Ok(summary);
         }
     };
-    if matches!(product.as_str(), "FM-1_009" | "FM-1_014")
-        && CHIP
-            .lock()
-            .unwrap()
-            .as_ref()
-            .is_some_and(|(device, id)| device == &port && *id != 0x856014)
-    {
-        return Err("@deck:blockedChip".into());
-    }
+    let chip = CHIP
+        .lock()
+        .unwrap()
+        .as_ref()
+        .filter(|(device, _)| device == &port)
+        .map(|(_, id)| *id);
+    let needs_word = confirmation_policy(custom, &product, chip)?;
+    summary["needsWord"] = needs_word.into();
     let ticket = NEXT.fetch_add(1, Ordering::SeqCst);
     summary["stock"] = stock.into();
     summary["legacy"] = (stock && product == "FM-1_014").into();
     summary["before"] = before.clone().into();
     summary["ticket"] = ticket.into();
     *READY.lock().unwrap() = Some(Prepared {
+        needs_word,
         custom,
         ticket,
         created: Instant::now(),
@@ -354,7 +355,7 @@ pub async fn install(
             || (job.product == "FM-1_014" && !legacy_confirmed)
             || job.ticket != ticket
             || job.created.elapsed() > Duration::from_secs(300)
-            || !matches!(confirmation.as_str(), "ПРОШИТЬ" | "FLASH")
+            || !confirmed(job.needs_word, auto_backup, &confirmation)
         {
             return Err("@deck:expired".into());
         }
@@ -496,4 +497,42 @@ fn automatic_backup_gate() {
     assert!(check_return(&info, "FM-1_900", "FM-1_918").is_err());
     info["saved"] = Value::Null;
     assert!(check_return(&info, "FM-1_918", "FM-1_918").is_err());
+}
+
+fn confirmation_policy(custom: bool, product: &str, chip: Option<u32>) -> Result<bool, String> {
+    // All other non-custom packages passed the dual-revision or stock checks in stage.
+    if matches!(product, "FM-1_009" | "FM-1_014") {
+        match chip {
+            Some(0x856014) => (),
+            Some(_) => return Err("@deck:blockedChip".into()),
+            None => return Ok(true),
+        }
+    }
+    Ok(custom)
+}
+
+fn confirmed(needs_word: bool, backup: bool, word: &str) -> bool {
+    (backup && !needs_word) || matches!(word, "ПРОШИТЬ" | "FLASH")
+}
+
+#[test]
+fn confirmation_cases() {
+    assert_eq!(confirmation_policy(false, "FM-1_918", None), Ok(false));
+    assert_eq!(confirmation_policy(true, "FM-1_918", None), Ok(true));
+    for product in ["FM-1_009", "FM-1_014"] {
+        assert_eq!(confirmation_policy(false, product, None), Ok(true));
+        assert_eq!(
+            confirmation_policy(false, product, Some(0x856014)),
+            Ok(false)
+        );
+        assert!(confirmation_policy(false, product, Some(0xB36014)).is_err());
+    }
+    for risk in [true, false] {
+        for backup in [true, false] {
+            assert_eq!(confirmed(risk, backup, ""), backup && !risk);
+            for word in ["ПРОШИТЬ", "FLASH"] {
+                assert!(confirmed(risk, backup, word));
+            }
+        }
+    }
 }

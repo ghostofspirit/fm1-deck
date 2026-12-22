@@ -19,14 +19,14 @@ Choose one package. The packages are unsigned. Download SHA256SUMS alongside you
 ### Fedora 45 · RPM
 
 ```sh
-sudo dnf install ./fm1-deck-0.7.0-1.fc45.x86_64.rpm
+sudo dnf install ./fm1-deck-0.7.1-1.fc45.x86_64.rpm
 fm1-deck
 ```
 
 ### Flatpak · GNOME Platform 51
 
 ```sh
-flatpak install --user ./fm1-deck-0.7.0-x86_64.flatpak
+flatpak install --user ./fm1-deck-0.7.1-x86_64.flatpak
 flatpak run studio.serotoninja.fm1deck
 ```
 
@@ -85,7 +85,7 @@ sudo udevadm control --reload
 - **Factory firmware** offers V16 from [M-VAVE](https://www.m-vave.com/product?id=fm-1), V15 from The Firmware Hub pinned to the [vendor archive](https://github.com/m-vave/fm1_open/blob/main/sdk/firmware/FM-1_015.fwsc), and V14 read from the M-VAVE updater archive in memory without running the Windows program. Each version has a pinned digest, size and model identifier. Factory firmware can replace the bootloader. Confirm hardware compatibility before using V14. Skip V14 if unsure about your chip revision. See the [manufacturer's compatibility notice](https://forum.m-vave.com/topic/89).
 - **V09** matches the [archived M-VAVE file](https://web.archive.org/web/20260718061235id_/https://yms-file-store.oss-cn-hongkong.aliyuncs.com/software/firmware/FM-1.fwsc). Check Flash Chip in M-Flasher Device Info. If the device does not report its ID, enter the verified original chip ID manually. Compatibility is unconfirmed even on early devices.
 
-Review the target name and version. Type **FLASH** in English or **ПРОШИТЬ** in Russian and click the write button within five minutes. Until confirmation, Deck sends only identity and device information queries. Keep power and USB connected, leave Deck open and prevent sleep. The progress bar shows stages. During transfer, Deck counts blocks and waits for the expected identifier on restart. Multiple projects can share an identifier. A matching reply does not verify the device's memory.
+Review the target name and version. Click Flash or Update within five minutes. Type **FLASH** (Russian **ПРОШИТЬ**) only for an unknown file, uncertain compatibility or when skipping backup. Until confirmation, Deck sends only identity and device information queries. Keep power and USB connected, leave Deck open and prevent sleep. The progress bar shows stages. During transfer, Deck counts blocks and waits for the expected identifier on restart. Multiple projects can share an identifier. A matching reply does not verify the device's memory.
 
 Community installation supports stable FM-1 `.fwsc` releases marked `chip=new` without a special loader. Beta releases and `.area` files are unsupported. Community files and checksums come from the same source. Integrity checks do not guarantee safe firmware.
 

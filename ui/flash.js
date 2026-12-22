@@ -116,7 +116,7 @@ async function prepareFlash(f,file=null){
     '<div class="backupOption"><label class="legacy"><input id="autoBackup" type="checkbox" checked> '+t('autoCopy')+'</label><small id="backupHint">'+t('autoHelp')+'</small></div>'+
     '<p>'+t('risk')+(job.stock?' '+t('bootNotice'):'')+'</p>'+
     (job.product==='FM-1_009'&&!directChip?'<p>'+t('chipUnknown')+'</p><label>'+t('flashLabel')+'<input id="flashId" autocomplete="off" spellcheck="false" maxlength="8"></label>':'')+
-    (job.legacy?'<label class="legacy"><input id="legacy" type="checkbox"> '+t('chipConfirm')+'</label>':'')+'<label>'+t('prompt')+'<input id="confirm" autocomplete="off" spellcheck="false"></label><button disabled id="write">'+t('write')+'</button>';
+    (job.legacy?'<label class="legacy"><input id="legacy" type="checkbox"> '+t('chipConfirm')+'</label>':'')+'<label id="wordPrompt" hidden>'+t('prompt')+'<input id="confirm" autocomplete="off" spellcheck="false"></label><button disabled id="write">'+t('write')+'</button>';
   const input=el('confirm'),write=el('write');
   const copies=document.createElement('button');
   copies.textContent=t('backupFolder');
@@ -128,13 +128,19 @@ async function prepareFlash(f,file=null){
   };
   el('backupHint').after(copies);
   const backupBox=el('autoBackup');
+  const update=actual&&!job.custom&&currentFw.product===job.product&&currentFw.name===job.name&&newerVersion(job.version,actual);
   backupBox.onchange=()=>{
+   const required=job.needsWord!==false||!backupBox.checked;
+   el('wordPrompt').hidden=!required;
+   input.disabled=!required;
+   input.value='';
+   input.oninput();
    copies.hidden=!backupBox.checked;
-   write.textContent=t(backupBox.checked?'copyAndWrite':'write');
+   write.textContent=t(update?'updateNow':'flash');
    el('backupHint').textContent=t(backupBox.checked?'autoHelp':'noCopy');
   };
+  input.oninput=()=>write.disabled=(!input.disabled&&input.value!==t('word'))||(job.legacy&&!el('legacy').checked)||(job.custom&&!el('custom').checked)||(job.product==='FM-1_009'&&!directChip&&!/^(0x)?856014$/i.test(el('flashId').value));
   backupBox.onchange();
-  input.oninput=()=>write.disabled=input.value!==t('word')||(job.legacy&&!el('legacy').checked)||(job.custom&&!el('custom').checked)||(job.product==='FM-1_009'&&!directChip&&!/^(0x)?856014$/i.test(el('flashId').value));
   if(el('flashId'))el('flashId').oninput=input.oninput;
   if(job.custom)el('custom').onchange=input.oninput;
   if(job.legacy)el('legacy').onchange=input.oninput;
@@ -154,8 +160,8 @@ async function writeFlash(job,confirmation,approval){
  const flashId=directChip||el('flashId')?.value||'';
  if(job.product==='FM-1_009'&&!/^(0x)?856014$/i.test(flashId))return;
  const legacyConfirmed=!!el('legacy')?.checked;
- if(transferring||preparing||confirmation!==t('word')||(job.legacy&&!legacyConfirmed))return;
  const autoBackup=el('autoBackup').checked;
+ if(transferring||preparing||((job.needsWord!==false||!autoBackup)&&confirmation!==t('word'))||(job.legacy&&!legacyConfirmed))return;
  transferring=true;
  let started=false,copy='';
  const progress=new window.__TAURI__.core.Channel();
