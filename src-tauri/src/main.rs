@@ -8,7 +8,7 @@ const QUERY: &[u8] = &[240, 0, 50, 69, 0, 0, 0, 64, 127, 247];
 mod local;
 mod portal;
 // Read-only M-BOOT INFO, see THIRD_PARTY.md. Never switch modes to obtain it.
-fn jedec(packet: &[u8]) -> Option<u32> {
+fn jedec(packet: &[u8]) -> Option<(u32, String)> {
     let d = unpack(packet)?;
     if d.len() < 36
         || d[..3] != [0, 89, 18]
@@ -21,7 +21,13 @@ fn jedec(packet: &[u8]) -> Option<u32> {
         return None;
     }
     let id = u32::from_le_bytes(d[20..24].try_into().ok()?);
-    (id > 0 && id < 0xffffff).then_some(id)
+    let unit = &d[24..32];
+    let key = if unit.iter().all(|b| *b == 0) || unit.iter().all(|b| *b == 255) {
+        String::new()
+    } else {
+        format!("{:x}", Sha256::digest(unit))
+    };
+    (id > 0 && id < 0xffffff).then_some((id, key))
 }
 #[test]
 fn chip_packet() {
@@ -31,7 +37,13 @@ fn chip_packet() {
     d.resize(35, 0);
     d[20..23].copy_from_slice(&[0x14, 0x60, 0xb3]);
     d.push(transfer::sum(&d[6..]));
-    assert_eq!(jedec(&transfer::encode(&d)), Some(0xb36014));
+    assert_eq!(
+        jedec(&transfer::encode(&d)),
+        Some((0xb36014, String::new()))
+    );
+    d[24] = 1;
+    d[35] = transfer::sum(&d[6..35]);
+    assert_eq!(jedec(&transfer::encode(&d)).unwrap().1.len(), 64);
     d[20] ^= 1;
     assert_eq!(jedec(&transfer::encode(&d)), None);
     assert_eq!(jedec(QUERY), None);
@@ -125,6 +137,10 @@ fn probe(only_list: bool) -> Result<String, String> {
     if pairs.len() > 1 {
         return Err("@deck:multiple".into());
     }
+    let (socket, serial) = detected_port
+        .as_ref()
+        .map(transfer::profile_keys)
+        .unwrap_or_default();
     let (ip, op, _) = pairs.pop().ok_or("@deck:connect")?;
     let (tx, rx) = mpsc::channel();
     let (info, reply) = mpsc::channel();
@@ -150,12 +166,12 @@ fn probe(only_list: bool) -> Result<String, String> {
         if let Ok(id) = rx.recv_timeout(Duration::from_secs(1)) {
             let request = transfer::encode(&[0, 89, 18, 0, 0, 0, 255]);
             if out.send(&request).is_ok() {
-                if let Ok(chip) = reply.recv_timeout(Duration::from_millis(650)) {
+                if let Ok((chip, unit)) = reply.recv_timeout(Duration::from_millis(650)) {
                     portal::remember_chip(detected_port.map(|port| (port, chip)));
-                    return Ok(format!("{id}|0x{chip:06X}"));
+                    return Ok(format!("{id}|0x{chip:06X}|{unit}|{socket}|{serial}"));
                 }
             }
-            return Ok(id);
+            return Ok(format!("{id}|||{socket}|{serial}"));
         }
     }
     Err("@deck:noReply".into())

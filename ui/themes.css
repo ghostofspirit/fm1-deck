@@ -95,3 +95,11 @@ article .support{padding:6px 15px 0}
 .support.incompatible{font-weight:bold;color:var(--ink)}
 .digest{overflow-wrap:anywhere;font:13px/1.5 monospace}
 .stockRow button:disabled{opacity:.45;cursor:not-allowed}
+#profilePanel h3{margin:20px 0 6px;font-size:17px}
+#profilePanel p{margin:6px 0 13px;font-size:15px;line-height:1.55}
+#profilePanel .chipSummary{margin-top:16px;background:var(--tint);padding:13px 15px;border-radius:12px;color:var(--ink)}
+#profilePanel summary{color:var(--accent);cursor:pointer;padding:9px 0}
+#instruments{overflow-wrap:anywhere}
+#instruments button{font-size:13px;margin-bottom:8px}
+#instruments label{display:block}
+#synthName{margin:0 10px;width:210px}

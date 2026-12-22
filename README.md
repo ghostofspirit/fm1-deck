@@ -6,6 +6,12 @@ Browse firmware, play online demos and identify an M-VAVE FM-1 over USB MIDI on 
 
 **[Download the latest RPM or Flatpak for x86_64](https://github.com/ghostofspirit/fm1-deck/releases/latest)**
 
+![Firmware catalog](docs/screenshots/en-catalog.png)
+
+| FM-1 memory and Flash ID | Language and themes |
+| --- | --- |
+| [![FM-1 memory and Flash ID](docs/screenshots/en-chip.png)](docs/screenshots/en-chip.png) | [![Language and themes](docs/screenshots/en-settings.png)](docs/screenshots/en-settings.png) |
+
 ## Installation
 
 Choose one package. The packages are unsigned. Download SHA256SUMS alongside your package and run `sha256sum --ignore-missing -c SHA256SUMS` to check the download.
@@ -13,14 +19,14 @@ Choose one package. The packages are unsigned. Download SHA256SUMS alongside you
 ### Fedora 45 · RPM
 
 ```sh
-sudo dnf install ./fm1-deck-0.4.2-1.fc45.x86_64.rpm
+sudo dnf install ./fm1-deck-0.4.3-1.fc45.x86_64.rpm
 fm1-deck
 ```
 
 ### Flatpak · GNOME Platform 51
 
 ```sh
-flatpak install --user ./fm1-deck-0.4.2-x86_64.flatpak
+flatpak install --user ./fm1-deck-0.4.3-x86_64.flatpak
 flatpak run studio.serotoninja.fm1deck
 ```
 
@@ -32,7 +38,17 @@ Search by author or firmware, filter by category, save favorites and sort by ins
 
 When repository and name match unambiguously, FM1 Editor entries can use Hub install counts and demos. File verification also requires matching versions. A dash means no data.
 
-**Settings** follows the system message locale on each launch. Russian locales default to Russian, other locales to English. Override the language or preview any of 17 themes, including Nord. Save keeps your choices. Cancel or Escape restores the previous settings. Catalog descriptions retain their original language.
+**Settings** follows the system message locale on each launch. Russian locales default to Russian, other locales to English. Override the language or preview any of 17 themes, including Nord. Changes are saved immediately. Done, × and Escape keep them. Cancel restores the choices you opened the dialog with. Catalog descriptions retain their original language.
+
+### Remember your FM-1
+
+Flash ID identifies the memory model. Many units share it. A missing reading alone is no cause for alarm if your projects survive a power cycle.
+
+1. If an INFO-capable m-bootloader is already installed, save your work and hold PLAY at power-on. Choose MIDI MODE. The stock loader has no such menu.
+2. Open **Flash ID → Read Flash ID**, name the instrument and save its profile. If firmware hides the serial number, you can reserve a USB port.
+3. Return to normal mode. Deck uses the loader unit ID or available USB serial. If neither is available, check the port profile or select the instrument manually.
+
+Check the profile name when swapping instruments on the same port. Profiles stay local and guide catalog filtering. V09 still requires a direct reading or manual ID verification.
 
 ## Flashing · experimental
 
@@ -41,7 +57,7 @@ When repository and name match unambiguously, FM1 Editor entries can use Hub ins
 - **Flash** on a catalog tile opens the progress dialog and starts checking and downloading the release.
 - Open a detail card for **Flash from web** or **From file**. Local files must match the selected release.
 - **Flash from file** above the grid identifies a local file by SHA-256. If several releases match, choose the correct card. An uncatalogued standard FM-1 .fwsc with a non-factory ID (100 and up) requires header, file list and payload CRC checks, a 20-marker layout, a flash image and a separate trust confirmation. The displayed SHA-256 is for independent comparison. CRC cannot establish authenticity or hardware compatibility.
-- **Compatible only** uses Firmware Hub chip metadata. Deck requests read-only M-BOOT INFO after MIDI identification. If unsupported, the filter shows releases listed for both revisions. Deck does not restart the device to read Flash ID. See [M-Flasher](https://github.com/jvitkauskas/m-flasher) and [credits](THIRD_PARTY.md).
+- **Compatible only** uses Firmware Hub chip metadata. Deck requests read-only M-BOOT INFO after MIDI identification. Without a reading or saved profile, the filter shows releases listed for both revisions. Deck does not restart the device to read Flash ID. See [M-Flasher](https://github.com/jvitkauskas/m-flasher) and [credits](THIRD_PARTY.md).
 - **Factory firmware** offers V16 from [M-VAVE](https://www.m-vave.com/product?id=fm-1), V15 from The Firmware Hub pinned to the [vendor archive](https://github.com/m-vave/fm1_open/blob/main/sdk/firmware/FM-1_015.fwsc), and V14 read from the M-VAVE updater archive in memory without running the Windows program. Each version has a pinned digest, size and model identifier. Factory firmware can replace the bootloader. Confirm hardware compatibility before using V14. Skip V14 if unsure about your chip revision. See the [manufacturer's compatibility notice](https://forum.m-vave.com/topic/89).
 - **V09** matches the [archived M-VAVE file](https://web.archive.org/web/20260718061235id_/https://yms-file-store.oss-cn-hongkong.aliyuncs.com/software/firmware/FM-1.fwsc). Check Flash Chip in M-Flasher Device Info. If the device does not report its ID, enter the verified original chip ID manually. Compatibility is unconfirmed even on early devices.
 

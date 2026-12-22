@@ -20,6 +20,21 @@ pub struct Port {
     usb: PathBuf,
     generation: String,
 }
+// Only expose digests to the UI. USB location is a hint, never a device ID.
+pub fn profile_keys(p: &Port) -> (String, String) {
+    let socket = format!("{:x}", Sha256::digest(p.usb.as_os_str().as_encoded_bytes()));
+    let serial = fs::read_to_string(p.usb.join("serial")).unwrap_or_default();
+    let s = serial.trim();
+    let key = if s.len() < 6
+        || s.bytes().all(|b| b == s.as_bytes()[0])
+        || matches!(s, "123456" | "12345678" | "123456789" | "0123456789")
+    {
+        String::new()
+    } else {
+        format!("{:x}", Sha256::digest(s.as_bytes()))
+    };
+    (socket, key)
+}
 fn ports() -> Vec<Port> {
     let mut ports = vec![];
     for item in fs::read_dir("/sys/class/sound")

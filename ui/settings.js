@@ -43,7 +43,7 @@ function swatches(){
   const standard=key==='dark'||key==='light';
   if(standard)b.lastChild.dataset.i18n=key;
   else b.lastChild.textContent=name;
-  b.onclick=()=>{draft.theme=key;paint(key)};
+  b.onclick=()=>{draft.theme=key;paint(key);persist()};
   el(standard?'standard':'extra').append(b);
  }
 }
@@ -52,12 +52,12 @@ function localize(choice){
  document.documentElement.lang=language;
  document.querySelectorAll('[data-i18n]').forEach(n=>n.textContent=t(n.dataset.i18n));
  el('language').options[0].textContent=t('system')+' · '+(systemLanguage==='ru'?'Русский':'English');
- el('dismiss').setAttribute('aria-label',t('cancel'));
+ el('dismiss').setAttribute('aria-label',t('done'));
  el('query').placeholder=t('search');
  el('query').setAttribute('aria-label',t('search'));
  for(const option of el('kind').options)if(option.value)option.textContent=t(option.value);
- if(connectedId)showDevice();
- else status(statusKey==='error'?'MIDI · '+translateMessage(lastMidiError):t(statusKey));
+ showDevice();
+ if(!connectedId)status(statusKey==='error'?'MIDI · '+translateMessage(lastMidiError):t(statusKey));
  if(!loading)el('feedback').textContent='';
  if(data.length){
   const limit=num;
@@ -70,18 +70,15 @@ el('prefs').onclick=()=>{
  el('language').value=saved.language;
  settings.showModal();settings.scrollTop=0;
 };
-el('language').onchange=e=>{draft.language=e.target.value;localize(draft.language)};
-function dismiss(){
- paint(saved.theme);
- if(draft.language!==saved.language)localize(saved.language);
- settings.close();
+el('language').onchange=e=>{draft.language=e.target.value;localize(draft.language);persist()};
+function persist(){
+ localStorage.setItem('deck.settings',JSON.stringify(draft));
 }
-el('cancel').onclick=el('dismiss').onclick=dismiss;
-settings.oncancel=e=>{e.preventDefault();dismiss()};
-el('apply').onclick=()=>{
- saved={...draft};localStorage.setItem('deck.settings',JSON.stringify(saved));
- settings.close();
+el('cancel').onclick=()=>{
+ draft={...saved};paint(saved.theme);localize(saved.language);persist();settings.close();
 };
+el('apply').onclick=el('dismiss').onclick=()=>{saved={...draft};settings.close()};
+settings.oncancel=e=>{e.preventDefault();saved={...draft};settings.close()};
 async function startDeck(){
  swatches();paint(saved.theme);
  try{systemLanguage=await call('system_language')==='ru'?'ru':'en'}

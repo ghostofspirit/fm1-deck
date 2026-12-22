@@ -107,13 +107,11 @@ el('compatible').onclick=e=>{
  const btn=e.currentTarget,active=btn.getAttribute('aria-pressed')!=='true';
  btn.setAttribute('aria-pressed',String(active));btn.classList.toggle('on',active);render();
 };
-el('chip').onclick=()=>modal(el('chip').textContent,'<p>'+t(flashChip?'chipRead':'chipHelp')+'</p><p>'+t('filterHelp')+'</p>');
-
 function showDevice(){
  const button=el('current');
  button.hidden=true;
- el('chip').hidden=!connectedId;
- el('chip').textContent='Flash ID · '+(flashChip||t('notRead'));
+ el('chip').hidden=false;
+ el('chip').textContent='Flash ID · '+(flashChip||t('notRead'))+(activeProfile&&!directChip?' · '+t('fromProfile'):'');
  if(!connectedId)return;
  status(t('connected')+connectedId,true);
  if(['FM-1_009','FM-1_014','FM-1_015','FM-1_016'].includes(connectedId)){
@@ -129,19 +127,19 @@ function showDevice(){
  button.hidden=false;
 }
 async function scan(force=false){
- if(scanning||transferring||preparing)return;scanning=true;
+ if(scanning||transferring||preparing)return;scanning=true;let changed=true;
  try{
  const names=await call('detect',{list:true});
- if(!force&&names===prev)return;
+ if(!force&&names===prev){changed=false;return}
  prev=names;
- connectedId=null;flashChip="";
+ connectedId=null;resetProfile();
  showDevice();
  if(!names){statusKey='connect';return status(t(statusKey))}
  statusKey='checkingDevice';status(t(statusKey));
  const id=await call('detect',{list:false});
- [connectedId,flashChip='']=id.split('|');showDevice();
- }catch(e){flashChip='';connectedId=null;showDevice();statusKey='error';lastMidiError=e;status('MIDI · '+translateMessage(e))}
- finally{scanning=false;if(data.length&&scan.last!==flashChip){scan.last=flashChip;render()}}
+ identify(id);showDevice();
+ }catch(e){resetProfile();connectedId=null;showDevice();statusKey='error';lastMidiError=e;status('MIDI · '+translateMessage(e))}
+ finally{scanning=false;if(changed&&dialog.open&&el('profilePanel'))chipPanel();if(data.length&&scan.last!==flashChip){scan.last=flashChip;render()}}
 }
 let transferring=false;
 el('usb').onclick=()=>scan(true);

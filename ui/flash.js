@@ -110,10 +110,10 @@ async function prepareFlash(f,file=null){
   approval.innerHTML='<strong>'+esc(job.name)+' '+esc(job.version)+'</strong><p>'+esc(job.before)+' → '+esc(job.product)+'</p>'+
     (job.custom?'<label class="legacy"><input id="custom" type="checkbox"> '+t('trustFile')+'</label>':'')+
     '<p>'+t('risk')+(job.stock?' '+t('bootNotice'):'')+'</p>'+
-    (job.product==='FM-1_009'&&!flashChip?'<p>'+t('chipUnknown')+'</p><label>'+t('flashLabel')+'<input id="flashId" autocomplete="off" spellcheck="false" maxlength="8"></label>':'')+
+    (job.product==='FM-1_009'&&!directChip?'<p>'+t('chipUnknown')+'</p><label>'+t('flashLabel')+'<input id="flashId" autocomplete="off" spellcheck="false" maxlength="8"></label>':'')+
     (job.legacy?'<label class="legacy"><input id="legacy" type="checkbox"> '+t('chipConfirm')+'</label>':'')+'<label>'+t('prompt')+'<input id="confirm" autocomplete="off" spellcheck="false"></label><button disabled id="write">'+t('write')+'</button>';
   const input=el('confirm'),write=el('write');
-  input.oninput=()=>write.disabled=input.value!==t('word')||(job.legacy&&!el('legacy').checked)||(job.custom&&!el('custom').checked)||(job.product==='FM-1_009'&&!flashChip&&!/^(0x)?856014$/i.test(el('flashId').value));
+  input.oninput=()=>write.disabled=input.value!==t('word')||(job.legacy&&!el('legacy').checked)||(job.custom&&!el('custom').checked)||(job.product==='FM-1_009'&&!directChip&&!/^(0x)?856014$/i.test(el('flashId').value));
   if(el('flashId'))el('flashId').oninput=input.oninput;
   if(job.custom)el('custom').onchange=input.oninput;
   if(job.legacy)el('legacy').onchange=input.oninput;
@@ -130,7 +130,7 @@ async function prepareFlash(f,file=null){
 async function writeFlash(job,confirmation,approval){
  const customConfirmed=!!el('custom')?.checked;
  if((job.custom&&!customConfirmed)||restricted(job.product))return;
- const flashId=flashChip||el('flashId')?.value||'';
+ const flashId=directChip||el('flashId')?.value||'';
  if(job.product==='FM-1_009'&&!/^(0x)?856014$/i.test(flashId))return;
  const legacyConfirmed=!!el('legacy')?.checked;
  if(transferring||preparing||confirmation!==t('word')||(job.legacy&&!legacyConfirmed))return;
