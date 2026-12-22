@@ -1,10 +1,12 @@
+# Preserve the vendor SHA-256 verified by the Flash ID reader.
+%global __brp_strip_comment_note %{nil}
 %global __brp_strip %{nil}
 %global debug_package %{nil}
 Name: fm1-deck
-Version: 0.4.3
+Version: 0.5.0
 Release: 1%{?dist}
 Summary: Firmware catalog and MIDI identification for the M-VAVE FM-1
-License: GPL-3.0-only AND CC-BY-4.0
+License: GPL-3.0-only AND CC-BY-4.0 AND MIT
 URL: https://github.com/ghostofspirit/fm1-deck
 Source0: payload.tar.gz
 ExclusiveArch: x86_64
@@ -19,10 +21,12 @@ The application can query the synth identity over MIDI. Portal firmware installa
 
 %install
 mkdir -p %{buildroot}%{_prefix}
-cp -a bin share %{buildroot}%{_prefix}/
+cp -a bin share lib libexec %{buildroot}%{_prefix}/
 
 %files
 %{_bindir}/fm1-deck
+%{_libexecdir}/fm1-deck
+/usr/lib/udev/rules.d/70-fm1-deck.rules
 %{_datadir}/applications/studio.serotoninja.fm1deck.desktop
 %{_datadir}/icons/hicolor/256x256/apps/studio.serotoninja.fm1deck.png
 %{_datadir}/metainfo/studio.serotoninja.fm1deck.metainfo.xml
@@ -30,6 +34,9 @@ cp -a bin share %{buildroot}%{_prefix}/
 %doc %{_datadir}/doc/fm1-deck
 
 %changelog
+* Wed Dec 23 2026 ghostofspirit <91846874+ghostofspirit@users.noreply.github.com> - 0.5.0-1
+- Add guided Flash ID reading and instrument profiles
+
 * Wed Dec 23 2026 ghostofspirit <91846874+ghostofspirit@users.noreply.github.com> - 0.4.3-1
 - Remember FM-1 profiles and persist theme and language changes
 

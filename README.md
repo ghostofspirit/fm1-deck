@@ -19,14 +19,14 @@ Choose one package. The packages are unsigned. Download SHA256SUMS alongside you
 ### Fedora 45 · RPM
 
 ```sh
-sudo dnf install ./fm1-deck-0.4.3-1.fc45.x86_64.rpm
+sudo dnf install ./fm1-deck-0.5.0-1.fc45.x86_64.rpm
 fm1-deck
 ```
 
 ### Flatpak · GNOME Platform 51
 
 ```sh
-flatpak install --user ./fm1-deck-0.4.3-x86_64.flatpak
+flatpak install --user ./fm1-deck-0.5.0-x86_64.flatpak
 flatpak run studio.serotoninja.fm1deck
 ```
 
@@ -44,9 +44,10 @@ When repository and name match unambiguously, FM1 Editor entries can use Hub ins
 
 Flash ID identifies the memory model. Many units share it. A missing reading alone is no cause for alarm if your projects survive a power cycle.
 
-1. If an INFO-capable m-bootloader is already installed, save your work and hold PLAY at power-on. Choose MIDI MODE. The stock loader has no such menu.
-2. Open **Flash ID → Read Flash ID**, name the instrument and save its profile. If firmware hides the serial number, you can reserve a USB port.
-3. Return to normal mode. Deck uses the loader unit ID or available USB serial. If neither is available, check the port profile or select the instrument manually.
+1. Save your project and connect one FM-1. In the RPM open **Flash ID → Read via bootloader → Restart and read**. Leave power and USB connected. Tested with Felucca 1.8.5 and the stock M-VAVE loader.
+2. Deck requests download mode via MIDI. The bundled [M-Flasher 0.13.0](https://github.com/jvitkauskas/m-flasher/releases/tag/v0.13.0) reads memory locally and restarts the instrument. This leaves firmware and bootloader intact. Unsaved edits are lost. The sg driver and udev access are required. Reconnect USB after RPM installation.
+3. Name the synth, optionally reserve a USB port and click **Save profile**. If the serial number is unavailable, select the profile manually when switching ports.
+4. With an INFO-capable m-bootloader already installed, hold PLAY at power-on, choose MIDI MODE and click **Query via MIDI**. The stock loader has no such menu. Flatpak cannot access the USB loader directly. Use MIDI or **Enter a verified Flash ID** from M-Flasher.
 
 Check the profile name when swapping instruments on the same port. Profiles stay local and guide catalog filtering. V09 still requires a direct reading or manual ID verification.
 

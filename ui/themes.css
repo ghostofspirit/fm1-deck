@@ -103,3 +103,9 @@ article .support{padding:6px 15px 0}
 #instruments button{font-size:13px;margin-bottom:8px}
 #instruments label{display:block}
 #synthName{margin:0 10px;width:210px}
+#profilePanel .chipSummary{display:flex;align-items:center;gap:16px;overflow-wrap:anywhere}
+#profilePanel .chipSummary img{flex:none;width:clamp(72px,10vw,94px);height:auto}
+@media(max-width:520px){#profilePanel .chipSummary{flex-direction:column;gap:8px}}
+#manualInfo{margin-top:10px;font-size:13px}
+#manualChip{width:125px;font:15px monospace;margin:10px 12px 10px 0}
+#profilePanel .line button{font-size:14px}

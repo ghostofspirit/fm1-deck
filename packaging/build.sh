@@ -23,10 +23,11 @@ install -Dm644 README.ru.md "$p/share/doc/fm1-deck/README.ru.md"
 desktop-file-validate "$p/share/applications/$id.desktop"
 appstreamcli validate --no-net "$p/share/metainfo/$id.metainfo.xml"
 mkdir -p "$tmp/rpm/SOURCES"
+bash packaging/reader.sh "$p"
 tar -C "$tmp" -czf "$tmp/rpm/SOURCES/payload.tar.gz" payload
 rpmbuild --define "_buildhost localhost" --define "_topdir $tmp/rpm" -bb packaging/fm1-deck.spec
 flatpak build-init "$tmp/app" "$id" org.gnome.Platform org.gnome.Platform 51
-cp -a "$p/." "$tmp/app/files/"
+cp -a "$p/bin" "$p/share" "$tmp/app/files/"
 flatpak build-finish --command=fm1-deck --share=network --share=ipc \
   --socket=wayland --socket=fallback-x11 --socket=pulseaudio --device=dri "$tmp/app"
 flatpak build-export "$tmp/repo" "$tmp/app" stable

@@ -373,3 +373,22 @@ mod tests {
         assert_eq!(read_id(&pkt).as_deref(), Some("ota-FM-1_900"));
     }
 }
+
+// M-Flasher's soft download request is distinct from the firmware write mode.
+pub(super) fn enter_reader(socket: &str, expected: &str) -> Res<Port> {
+    let p = selected()?;
+    if profile_keys(&p).0 != socket || !expected.starts_with("FM-1_") {
+        return Err("@deck:connectionChanged".into());
+    }
+    let mut device = open(&p)?;
+    if ask(&mut device, QUERY)? != expected || selected()? != p {
+        return Err("@deck:connectionChanged".into());
+    }
+    device.send(&[0xf0, 0x22, 0x24, 0x35, 0x7d, 0xf7])?;
+    Ok(p)
+}
+impl Port {
+    pub(super) fn usb_root(&self) -> &std::path::Path {
+        &self.usb
+    }
+}

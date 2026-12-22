@@ -7,6 +7,7 @@ const SNAP: &str = include_str!("../../catalog.json");
 const QUERY: &[u8] = &[240, 0, 50, 69, 0, 0, 0, 64, 127, 247];
 mod local;
 mod portal;
+mod reader;
 // Read-only M-BOOT INFO, see THIRD_PARTY.md. Never switch modes to obtain it.
 fn jedec(packet: &[u8]) -> Option<(u32, String)> {
     let d = unpack(packet)?;
@@ -416,6 +417,8 @@ fn main() {
     let commands: Box<dyn Fn(tauri::ipc::Invoke<tauri::Wry>) -> bool + Send + Sync> =
         Box::new(tauri::generate_handler![
             system_language,
+            reader::read_flash_id,
+            reader::reader_ready,
             catalog,
             detect,
             portal::prepare_file,
@@ -427,7 +430,7 @@ fn main() {
         ]);
     tauri::Builder::default()
         .on_window_event(|w, e| {
-            if w.label() == "main" && portal::writing() {
+            if w.label() == "main" && (portal::writing() || reader::busy()) {
                 if let tauri::WindowEvent::CloseRequested { api, .. } = e {
                     api.prevent_close()
                 }
