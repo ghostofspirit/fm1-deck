@@ -5,7 +5,37 @@ use std::{fs, process::Command, sync::mpsc, time::Duration};
 use tauri::Manager;
 const SNAP: &str = include_str!("../../catalog.json");
 const QUERY: &[u8] = &[240, 0, 50, 69, 0, 0, 0, 64, 127, 247];
+mod local;
 mod portal;
+// Read-only M-BOOT INFO, see THIRD_PARTY.md. Never switch modes to obtain it.
+fn jedec(packet: &[u8]) -> Option<u32> {
+    let d = unpack(packet)?;
+    if d.len() < 36
+        || d[..3] != [0, 89, 18]
+        || d[4..6] != [0, 0]
+        || d[3] as usize + 7 != d.len()
+        || &d[6..11] != b"MBOOT"
+        || d[11] != 1
+        || transfer::sum(&d[6..d.len() - 1]) != *d.last()?
+    {
+        return None;
+    }
+    let id = u32::from_le_bytes(d[20..24].try_into().ok()?);
+    (id > 0 && id < 0xffffff).then_some(id)
+}
+#[test]
+fn chip_packet() {
+    let mut d = vec![0, 89, 18, 29, 0, 0];
+    d.extend(b"MBOOT");
+    d.push(1);
+    d.resize(35, 0);
+    d[20..23].copy_from_slice(&[0x14, 0x60, 0xb3]);
+    d.push(transfer::sum(&d[6..]));
+    assert_eq!(jedec(&transfer::encode(&d)), Some(0xb36014));
+    d[20] ^= 1;
+    assert_eq!(jedec(&transfer::encode(&d)), None);
+    assert_eq!(jedec(QUERY), None);
+}
 mod transfer;
 fn unpack(p: &[u8]) -> Option<Vec<u8>> {
     if p.first() != Some(&240) || p.last() != Some(&247) {
@@ -38,6 +68,7 @@ fn read_id(p: &[u8]) -> Option<String> {
         .or_else(|| s.strip_prefix("ota-FM-1_"))?;
     (!v.is_empty() && v.bytes().all(|c| c.is_ascii_digit())).then(|| s.to_owned())
 }
+#[cfg(test)]
 fn identity(p: &[u8]) -> Option<String> {
     read_id(p).filter(|s| s.starts_with("FM-1_"))
 }
@@ -47,6 +78,11 @@ fn candidate(s: &str) -> bool {
         "fm-1",
         "fm1",
         "felucca",
+        "m-bootloader",
+        "minifm",
+        "melodee",
+        "snoop",
+        "choralroot",
         "sloop",
         "usb composite",
         "sinco",
@@ -72,23 +108,35 @@ fn probe(only_list: bool) -> Result<String, String> {
         }
     }
     if only_list {
-        return Ok(pairs
+        let mut names = pairs
             .iter()
             .map(|p| p.2.as_str())
             .collect::<Vec<_>>()
-            .join("|"));
+            .join("|");
+        if !names.is_empty() {
+            if let Ok(port) = transfer::selected() {
+                names.push_str(&format!("|{port:?}"));
+            }
+        }
+        return Ok(names);
     }
+    portal::remember_chip(None);
+    let detected_port = transfer::selected().ok();
     if pairs.len() > 1 {
         return Err("@deck:multiple".into());
     }
     let (ip, op, _) = pairs.pop().ok_or("@deck:connect")?;
     let (tx, rx) = mpsc::channel();
+    let (info, reply) = mpsc::channel();
     let _input = i
         .connect(
             &ip,
             "Deck Read",
             move |_, p, _| {
-                if let Some(id) = identity(p) {
+                if let Some(chip) = jedec(p) {
+                    let _ = info.send(chip);
+                }
+                if let Some(id) = read_id(p) {
                     let _ = tx.send(id);
                 }
             },
@@ -100,6 +148,13 @@ fn probe(only_list: bool) -> Result<String, String> {
     for _ in 0..2 {
         out.send(QUERY).map_err(|e| e.to_string())?;
         if let Ok(id) = rx.recv_timeout(Duration::from_secs(1)) {
+            let request = transfer::encode(&[0, 89, 18, 0, 0, 0, 255]);
+            if out.send(&request).is_ok() {
+                if let Ok(chip) = reply.recv_timeout(Duration::from_millis(650)) {
+                    portal::remember_chip(detected_port.map(|port| (port, chip)));
+                    return Ok(format!("{id}|0x{chip:06X}"));
+                }
+            }
             return Ok(id);
         }
     }

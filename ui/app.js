@@ -27,16 +27,18 @@ function render(){
  if(el('sort').selectedIndex===2)list.sort((a,b)=>(b.stars??-1)-(a.stars??-1));
  el('hero').hidden=!!q||!!k||el('fav').classList.contains('on')||el('demo').classList.contains('on');
  watch.disconnect();covers(el('hero'));
- const factoryVisible=!k&&!el('demo').classList.contains('on')&&!el('fav').classList.contains('on')&&(!q||[t('factory'),'factory stock m-vave fm-1 v09 v9 fm-1_009 v14 v15 v16 fm-1_014 fm-1_015 fm-1_016','заводские прошивки'].join(' ').toLowerCase().includes(q));
- el('count').textContent=t('count',{n:list.length+Number(factoryVisible),total:data.length+1})+(stamp?'　 /　 '+stamp:'');
- el('grid').textContent=list.length||factoryVisible?'':t('empty');
- if(factoryVisible)factoryCard();
+ if(el('compatible').getAttribute('aria-pressed')==='true'){
+  list=list.filter(f=>support(f)==='both'||support(f)==='fits');
+  el('hero').hidden=true;
+ }
+ el('count').textContent=t('count',{n:list.length,total:data.length})+(stamp?'　 /　 '+stamp:'');
+ el('grid').textContent=list.length?'':t('empty');
  num=0;more()
 }
 function more(){
  for(const f of list.slice(num,num+24)){
  const a=document.createElement('article');
- a.innerHTML='<button>'+pic(f)+'<span>'+esc(f.name)+'</span><small>'+esc(genre(f))+'</small></button><button class="heart" aria-label="'+t('favorite')+'">'+heart(f)+'</button><small>'+maker(f)+'</small>'+stats(f)+'<div class="actions">'+link(f.play,t('demo'))+(!canFlash(f)?'<button class="overview">'+t('details')+'</button>':'<button class="flash" title="'+t('prepareTip')+'">'+t('flash')+'</button>')+'</div>';
+ a.innerHTML='<button>'+pic(f)+'<span>'+esc(f.name)+'</span><small>'+esc(genre(f))+'</small></button><button class="heart" aria-label="'+t('favorite')+'">'+heart(f)+'</button><small>'+maker(f)+'</small>'+badge(f)+stats(f)+'<div class="actions">'+link(f.play,t('demo'))+(!canFlash(f)?'<button class="overview">'+t('details')+'</button>':'<button class="flash" title="'+t('prepareTip')+'">'+t('flash')+'</button>')+'</div>';
  a.firstChild.onclick=()=>show(f);
  a.querySelector('.heart').onclick=()=>toggle(f);
  if(canFlash(f))a.querySelector('.flash').onclick=()=>prepareFlash(f);
@@ -89,10 +91,29 @@ el('refresh').onclick=()=>load(source,true);
 
 let statusKey='connect',lastMidiError='';
 function status(s,on=false){el('lamp').classList.toggle('lit',on);el('status').textContent=s}
-let prev=null, connectedId=null;
+let prev=null, connectedId=null, flashChip='';
+function support(f){
+ const chip=f.editorOnly?null:hubRecord(f)?.chip;
+ if(chip==='new')return 'both';
+ if(chip==='old')return flashChip==='0x856014'?'fits':flashChip==='0xB36014'?'incompatible':'earlyOnly';
+ if(chip==='any'&&flashChip==='0x856014')return 'fits';
+ return 'uncertain';
+}
+function badge(f){
+ const kind=support(f);
+ return '<small class="support '+kind+'">'+t(kind)+'</small>';
+}
+el('compatible').onclick=e=>{
+ const btn=e.currentTarget,active=btn.getAttribute('aria-pressed')!=='true';
+ btn.setAttribute('aria-pressed',String(active));btn.classList.toggle('on',active);render();
+};
+el('chip').onclick=()=>modal(el('chip').textContent,'<p>'+t(flashChip?'chipRead':'chipHelp')+'</p><p>'+t('filterHelp')+'</p>');
+
 function showDevice(){
  const button=el('current');
  button.hidden=true;
+ el('chip').hidden=!connectedId;
+ el('chip').textContent='Flash ID · '+(flashChip||t('notRead'));
  if(!connectedId)return;
  status(t('connected')+connectedId,true);
  if(['FM-1_009','FM-1_014','FM-1_015','FM-1_016'].includes(connectedId)){
@@ -113,14 +134,14 @@ async function scan(force=false){
  const names=await call('detect',{list:true});
  if(!force&&names===prev)return;
  prev=names;
- connectedId=null;
+ connectedId=null;flashChip="";
  showDevice();
  if(!names){statusKey='connect';return status(t(statusKey))}
  statusKey='checkingDevice';status(t(statusKey));
  const id=await call('detect',{list:false});
- connectedId=id;showDevice();
- }catch(e){connectedId=null;showDevice();statusKey='error';lastMidiError=e;status('MIDI · '+translateMessage(e))}
- finally{scanning=false}
+ [connectedId,flashChip='']=id.split('|');showDevice();
+ }catch(e){flashChip='';connectedId=null;showDevice();statusKey='error';lastMidiError=e;status('MIDI · '+translateMessage(e))}
+ finally{scanning=false;if(data.length&&scan.last!==flashChip){scan.last=flashChip;render()}}
 }
 let transferring=false;
 el('usb').onclick=()=>scan(true);

@@ -7,12 +7,9 @@ function canFlash(f){
  const r=hubRecord(f);
  return !f.editorOnly&&r?.chip==='new'&&r.beta===false&&!r.format&&!r.loader&&r.pkg?.endsWith('.fwsc')&&!!r.sha256;
 }
-function factoryCard(){
- const a=document.createElement('article');
- a.className='factory';
- a.innerHTML='<button><div class="machine" aria-hidden="true"><div class="synth"><b>FM-1</b><i></i><i></i><i></i><i></i><i></i><i></i><div class="keys"></div></div></div><span>'+t('factory')+'</span><small>'+t('factoryTag')+'</small><div class="factoryVersions">V16 / V15 / V14 / V09</div><div class="factoryAction">'+t('versions')+'　→</div></button>';
- a.firstChild.onclick=showFactory;
- el('grid').append(a);
+el('factory').onclick=showFactory;
+function restricted(product){
+ return ['FM-1_009','FM-1_014'].includes(product)&&flashChip&&flashChip!=='0x856014';
 }
 function modal(title,content){
  if(el("file"))document.body.append(el("file"));
@@ -28,16 +25,17 @@ dialog.addEventListener('close',()=>{
 dialog.oncancel=e=>{if(transferring)e.preventDefault()};
 function showFactory(){
  modal(t('factory'),'<p>'+t('factoryDesc')+'</p>'+factoryReleases.map(f=>
-  '<div class="stockRow"><div><strong>'+f.version+'</strong><small>'+t(f.id==='stock16'?'factoryLatest':f.id==='stock09'?'archive09':f.id==='stock14'?'legacy':'factoryOriginal')+' · '+f.product+'</small></div><button class="fileChoice">'+t('fileChoice')+'</button><button class="on webChoice">'+t('portalChoice')+'</button></div>'
+  '<div class="stockRow"><div><strong>'+f.version+'</strong><small>'+t(f.id==='stock16'?'factoryLatest':f.id==='stock09'?'archive09':f.id==='stock14'?'legacy':'factoryOriginal')+' · '+f.product+(restricted(f.product)?' · '+t('blockedChip'):'')+'</small></div><button class="fileChoice">'+t('fileChoice')+'</button><button class="on webChoice">'+t('portalChoice')+'</button></div>'
  ).join('')+'<p>'+link('https://www.m-vave.com/product?id=fm-1',t('vendor')+' ↗')+'</p>');
  dialog.querySelectorAll('.stockRow').forEach((row,i)=>{
+  if(restricted(factoryReleases[i].product))row.querySelectorAll('button').forEach(b=>b.disabled=true);
   row.querySelector('.webChoice').onclick=()=>prepareFlash(factoryReleases[i]);
   row.querySelector('.fileChoice').onclick=()=>chooseFile(factoryReleases[i]);
  });
 }
 function show(f){
  const options=f.editorOnly?'':('<div id="options" class="line">'+(canFlash(f)?'<button class="on" id="portal">'+t('portalChoice')+'</button>':'')+'<button id="local">'+t('fileChoice')+'</button></div>');
- modal(f.name,'<p>'+maker(f)+' · '+esc(f.version)+' · '+esc(f.lic||genre(f))+'</p>'+pic(f)+stats(f)+options+
+ modal(f.name,'<p>'+maker(f)+' · '+esc(f.version)+' · '+esc(f.lic||genre(f))+'</p>'+pic(f)+badge(f)+stats(f)+options+
   '<p id="notice">'+t(f.editorOnly?'notVerified':canFlash(f)?'explain':'unsupported')+'</p><p>'+esc(f.what)+'</p><div class="line">'+demo(f)+link(f.release,t('release'))+link(f.page||base+'#fw-'+encodeURIComponent(f.id),f.page?'FM1 Editor':'Hub')+'<button id="save" aria-label="'+t('favorite')+'">'+heart(f)+'</button></div>');
  el('save').onclick=()=>{toggle(f);el('save').textContent=heart(f)};
  if(el('portal'))el('portal').onclick=()=>prepareFlash(f);
@@ -51,7 +49,10 @@ function chooseFile(f=null){
  if(dialog.open)dialog.append(file);
  file.click();
 }
-el('fromFile').onclick=()=>chooseFile();
+el('fromFile').onclick=()=>{
+ modal(t('fromFile'),'<p>'+t('fileHelp')+'</p><button class="on" id="browse">'+t('browse')+' .fwsc</button>');
+ el('browse').onclick=()=>chooseFile();
+};
 function progressStep(step,message){
  const bar=el('progress');
  bar.value=step;
@@ -95,18 +96,26 @@ async function prepareFlash(f,file=null){
    job=await call('prepare',{id:record.id,digest:record.sha256||'',version:record.version,progress});
   }
   if(!current())return;
-  progressStep(2,t('verified')+metric(job.size)+t('bytes'));
+  if(restricted(job.product))throw Error(t('blockedChip'));
+  progressStep(2,(job.custom?t('structureOK'):t('verified'))+metric(job.size)+t('bytes'));
+  if(job.custom){
+   const info=document.createElement('p');
+   info.className='digest';info.textContent=job.product+' · SHA-256 '+job.digest;
+   approval.before(info);
+  }
   if(job.issue){
    approval.textContent=job.name+' '+job.version+' · '+translateMessage(job.issue);
    return;
   }
   approval.innerHTML='<strong>'+esc(job.name)+' '+esc(job.version)+'</strong><p>'+esc(job.before)+' → '+esc(job.product)+'</p>'+
+    (job.custom?'<label class="legacy"><input id="custom" type="checkbox"> '+t('trustFile')+'</label>':'')+
     '<p>'+t('risk')+(job.stock?' '+t('bootNotice'):'')+'</p>'+
-    (job.product==='FM-1_009'?'<p>'+t('chipUnknown')+'</p><label>'+t('flashLabel')+'<input id="flashId" autocomplete="off" spellcheck="false" maxlength="8"></label>':'')+
+    (job.product==='FM-1_009'&&!flashChip?'<p>'+t('chipUnknown')+'</p><label>'+t('flashLabel')+'<input id="flashId" autocomplete="off" spellcheck="false" maxlength="8"></label>':'')+
     (job.legacy?'<label class="legacy"><input id="legacy" type="checkbox"> '+t('chipConfirm')+'</label>':'')+'<label>'+t('prompt')+'<input id="confirm" autocomplete="off" spellcheck="false"></label><button disabled id="write">'+t('write')+'</button>';
   const input=el('confirm'),write=el('write');
-  input.oninput=()=>write.disabled=input.value!==t('word')||(job.legacy&&!el('legacy').checked)||(job.product==='FM-1_009'&&!/^(0x)?856014$/i.test(el('flashId').value));
+  input.oninput=()=>write.disabled=input.value!==t('word')||(job.legacy&&!el('legacy').checked)||(job.custom&&!el('custom').checked)||(job.product==='FM-1_009'&&!flashChip&&!/^(0x)?856014$/i.test(el('flashId').value));
   if(el('flashId'))el('flashId').oninput=input.oninput;
+  if(job.custom)el('custom').onchange=input.oninput;
   if(job.legacy)el('legacy').onchange=input.oninput;
   write.onclick=()=>writeFlash(job,input.value,approval);
  }catch(err){
@@ -119,7 +128,9 @@ async function prepareFlash(f,file=null){
  }finally{if(current())preparing=false}
 }
 async function writeFlash(job,confirmation,approval){
- const flashId=el('flashId')?.value||'';
+ const customConfirmed=!!el('custom')?.checked;
+ if((job.custom&&!customConfirmed)||restricted(job.product))return;
+ const flashId=flashChip||el('flashId')?.value||'';
  if(job.product==='FM-1_009'&&!/^(0x)?856014$/i.test(flashId))return;
  const legacyConfirmed=!!el('legacy')?.checked;
  if(transferring||preparing||confirmation!==t('word')||(job.legacy&&!legacyConfirmed))return;
@@ -132,7 +143,7 @@ async function writeFlash(job,confirmation,approval){
  el('close').disabled=true;
  progressStep(3,t('recheck'));
  try{
-  const id=await call('install',{ticket:job.ticket,confirmation,legacyConfirmed,flashId,progress});
+  const id=await call('install',{ticket:job.ticket,confirmation,legacyConfirmed,flashId,customConfirmed,progress});
   progressStep(5,t('completed')+id+'.');
   approval.replaceChildren();
  }catch(err){

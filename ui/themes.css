@@ -64,17 +64,6 @@ section>div{padding-block:19px}
 section img{height:211px}
 h1{font-size:clamp(34px,4vw,56px)}
 section p{margin-bottom:13px}
-article.factory{background:var(--tint)}
-.factory>button:first-child{display:flex;flex-direction:column;flex:1}
-.factory .machine{display:grid;place-items:center;width:100%;height:156px;background:radial-gradient(var(--line) 1px,transparent 1px) 0 0/8px 8px,var(--panel)}
-.synth{width:172px;padding:12px;background:var(--control);box-shadow:0 10px 12px #0002,inset 0 0 0 1px var(--line);border-radius:8px;display:flex;gap:6px;align-items:center;flex-wrap:wrap;transform:rotate(-5deg);transition:transform .2s}
-.factory:hover .synth{transform:rotate(0)}
-.synth b{margin-right:auto;letter-spacing:-.4px;font:700 13px monospace}
-.synth i{height:10px;width:10px;border-radius:50%;background:var(--ink);box-shadow:0 2px 3px #0003}
-.synth i:last-of-type{background:var(--accent)}
-.keys{height:35px;width:100%;margin-top:4px;border-radius:2px;background:linear-gradient(90deg,transparent 7px,#202128 7px 12px,transparent 12px 17px,#202128 17px 22px,transparent 22px 37px,#202128 37px 42px,transparent 42px 47px,#202128 47px 52px,transparent 52px 57px,#202128 57px 62px,transparent 62px) 0 0/70px 61% repeat-x,repeating-linear-gradient(90deg,#f6f5f2 0 9px,#78797c 9px 10px)}
-.factoryVersions{font:600 12px monospace;color:var(--muted);margin:auto 15px 11px}
-.factoryAction{color:var(--accent);border-top:1px solid var(--line);width:calc(100% - 28px);margin:0 14px;padding:20px 0 22px}
 .stockRow{padding-block:16px;border-top:1px solid var(--line);flex-wrap:wrap}
 .stockRow>div{margin-right:auto}
 .stockRow small{display:block;margin-top:6px}
@@ -95,3 +84,14 @@ article.factory{background:var(--tint)}
 #progress.stopped::-webkit-progress-bar{animation:none;background:var(--control)}
 @media(max-width:850px){.languageRow{flex-wrap:wrap}header{row-gap:10px}#status{max-width:145px}}
 #flashId{display:block;width:100%;margin:7px 0 12px;background:var(--bg);font-family:monospace}
+.catalogRow{flex-wrap:wrap;justify-content:flex-end;gap:6px}
+#count{margin-right:auto}
+.catalogRow button,#chip{font-size:12px;padding:8px 11px}
+#factory,#fromFile{background:var(--tint);color:var(--accent)}
+#factory:hover,#fromFile:hover{background:var(--hover);color:var(--ink)}
+.support{display:block;color:var(--muted);font-size:12px}
+article .support{padding:6px 15px 0}
+.support.both,.support.fits{color:var(--accent)}
+.support.incompatible{font-weight:bold;color:var(--ink)}
+.digest{overflow-wrap:anywhere;font:13px/1.5 monospace}
+.stockRow button:disabled{opacity:.45;cursor:not-allowed}

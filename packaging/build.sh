@@ -17,6 +17,7 @@ install -Dm644 src-tauri/icons/icon.png "$p/share/icons/hicolor/256x256/apps/$id
 install -Dm644 "packaging/$id.desktop" "$p/share/applications/$id.desktop"
 install -Dm644 "packaging/$id.metainfo.xml" "$p/share/metainfo/$id.metainfo.xml"
 install -Dm644 COPYING "$p/share/licenses/fm1-deck/COPYING"
+install -Dm644 THIRD_PARTY.md "$p/share/licenses/fm1-deck/THIRD_PARTY.md"
 install -Dm644 README.md "$p/share/doc/fm1-deck/README.md"
 install -Dm644 README.ru.md "$p/share/doc/fm1-deck/README.ru.md"
 desktop-file-validate "$p/share/applications/$id.desktop"

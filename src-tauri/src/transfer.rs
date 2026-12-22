@@ -142,7 +142,7 @@ pub fn inspect() -> Res<(Port, String)> {
     }
     Ok((port, id))
 }
-fn encode(data: &[u8]) -> Vec<u8> {
+pub(super) fn encode(data: &[u8]) -> Vec<u8> {
     let mut out = vec![240];
     let (mut bits, mut acc) = (0, 0u32);
     for &x in data {
@@ -160,7 +160,7 @@ fn encode(data: &[u8]) -> Vec<u8> {
     out.push(247);
     out
 }
-fn sum(bytes: &[u8]) -> u8 {
+pub(super) fn sum(bytes: &[u8]) -> u8 {
     !bytes.iter().copied().fold(0u8, u8::wrapping_add)
 }
 fn reply(addr: u32, data: &[u8], flags: u8) -> Vec<u8> {
@@ -184,7 +184,7 @@ fn request(packet: &[u8]) -> Option<(u32, usize, u8)> {
         d[6],
     ))
 }
-fn image(raw: &[u8]) -> Vec<u8> {
+pub(super) fn image(raw: &[u8]) -> Vec<u8> {
     raw.iter()
         .enumerate()
         .filter_map(|(i, &b)| (i >= 960 || i % 48 != 47).then_some(b))

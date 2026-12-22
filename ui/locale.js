@@ -1,9 +1,25 @@
 'use strict';
 // Each key has a Russian and an English translation.
 const messages={
+ supportedOnly:['Только совместимые','Compatible only'],
+ both:['Обе ревизии','Both revisions'],
+ fits:['Совместима с чипом','Chip supported'],
+ incompatible:['Не подходит для вашего чипа','Incompatible with this chip'],
+ earlyOnly:['Только ранние FM-1','Early FM-1 only'],
+ uncertain:['Совместимость не проверена','Compatibility unknown'],
+ blockedChip:['Недоступно для этого чипа','Blocked for this chip'],
+ notRead:['не определён','unavailable'],
+ chipRead:['Flash ID получен от устройства через M-BOOT.','Flash ID reported by the device via M-BOOT.'],
+ chipHelp:['Устройство не сообщило Flash ID. Идентификатор прошивки не содержит ревизию чипа. Если у вас установлен m-bootloader с поддержкой INFO, выберите MIDI MODE и нажмите «Найти FM-1». Deck не переключает режимы автоматически.','The device did not report its Flash ID. The firmware number does not identify the chip. With INFO-capable m-bootloader, choose MIDI MODE and rescan. Deck never switches modes to read the chip.'],
+ filterHelp:['Пометки основаны на данных Firmware Hub. Если ревизия неизвестна, фильтр показывает только версии с заявленной поддержкой обоих чипов FM-1.','Labels use Firmware Hub data. With an unknown chip, the filter shows only releases listed for both FM-1 revisions.'],
+ fileHelp:['Выберите пакет FM-1. Deck найдёт релиз по SHA-256 или проверит структуру и контрольные суммы сторонней сборки. Запись начнётся только после подтверждения.','Choose an FM-1 package. Deck matches its SHA-256 or checks the structure and checksums of a third-party build. Writing requires confirmation.'],
+ browse:['Выбрать файл','Choose file'],
+ invalidLocal:['Нужен целый стандартный пакет FM-1 .fwsc. Для заводских версий используйте проверенный архив.','A valid standard FM-1 .fwsc is required. Use the verified archive for factory versions.'],
+ structureOK:['Вне каталога · структура и CRC в порядке · ','Outside catalog · structure and CRC passed · '],
+ trustFile:['Я доверяю источнику файла. Подлинность и совместимость не проверены. Возможны замена загрузчика и отказ устройства.','I trust this file. Authenticity and compatibility are unverified. It could replace the bootloader or disable the device.'],
  archive09:['Архив · нужен Flash ID','Archive · Flash ID required'],
  flashLabel:['Flash ID из M-Flasher → Device Info → Flash Chip','Flash ID from M-Flasher → Device Info → Flash Chip'],
- chipUnknown:['V09 • Совместимость с вашим чипом не проверена. Deck не определяет Flash ID автоматически. Укажите фактический ID раннего чипа. Если он неизвестен или чип новой ревизии, не устанавливайте V09.','V09 • Chip compatibility is unverified. Deck cannot read your Flash ID automatically. Enter the actual ID of the original chip. Skip V09 if the ID is unknown or your chip is a newer revision.'],
+ chipUnknown:['V09 • Совместимость с вашим чипом не проверена. Устройство не сообщило Flash ID. Укажите фактический ID раннего чипа. Если он неизвестен или чип новой ревизии, не устанавливайте V09.','V09 • Chip compatibility is unverified. The device did not report its Flash ID. Enter the actual ID of the original chip. Skip V09 if the ID is unknown or your chip is a newer revision.'],
 
  legacy: ['Архив · ранние FM-1','Archive · early FM-1 units'],
  archiveChanged: ['Не удалось проверить пакет V14 в архиве M-VAVE. Запись недоступна.','Could not verify the V14 package in the M-VAVE archive. Writing is unavailable.'],

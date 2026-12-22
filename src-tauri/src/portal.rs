@@ -5,12 +5,17 @@ use std::sync::{
 };
 use std::time::Instant;
 struct Prepared {
+    custom: bool,
     ticket: u64,
     created: Instant,
     port: transfer::Port,
     before: String,
     product: String,
     bytes: Vec<u8>,
+}
+static CHIP: Mutex<Option<(transfer::Port, u32)>> = Mutex::new(None);
+pub(super) fn remember_chip(value: Option<(transfer::Port, u32)>) {
+    *CHIP.lock().unwrap() = value;
 }
 static READY: Mutex<Option<Prepared>> = Mutex::new(None);
 static NEXT: AtomicU64 = AtomicU64::new(1);
@@ -220,13 +225,17 @@ fn local_match(c: &Value, id: &str, digest: &str) -> Result<Value, String> {
     Ok(first.clone())
 }
 
-fn stage(f: Value, bytes: Vec<u8>, stock: bool) -> Result<Value, String> {
+fn stage(f: Value, bytes: Vec<u8>, stock: bool, custom: bool) -> Result<Value, String> {
     check(&bytes, &f)?;
     let product = f["product"].as_str().ok_or("@deck:hashError")?.to_owned();
     let mut summary = serde_json::json!({"product":product,"name":f["name"],"version":f["version"],"size":bytes.len()});
+    if custom {
+        summary["custom"] = true.into();
+        summary["digest"] = f["sha256"].clone();
+    }
     let _lock = lock()?;
     *READY.lock().unwrap() = None;
-    if !stock && package(&f).is_err() {
+    if !stock && !custom && package(&f).is_err() {
         summary["issue"] = "@deck:noPackage".into();
         return Ok(summary);
     }
@@ -237,12 +246,22 @@ fn stage(f: Value, bytes: Vec<u8>, stock: bool) -> Result<Value, String> {
             return Ok(summary);
         }
     };
+    if matches!(product.as_str(), "FM-1_009" | "FM-1_014")
+        && CHIP
+            .lock()
+            .unwrap()
+            .as_ref()
+            .is_some_and(|(device, id)| device == &port && *id != 0x856014)
+    {
+        return Err("@deck:blockedChip".into());
+    }
     let ticket = NEXT.fetch_add(1, Ordering::SeqCst);
     summary["stock"] = stock.into();
     summary["legacy"] = (stock && product == "FM-1_014").into();
     summary["before"] = before.clone().into();
     summary["ticket"] = ticket.into();
     *READY.lock().unwrap() = Some(Prepared {
+        custom,
         ticket,
         created: Instant::now(),
         port,
@@ -274,7 +293,7 @@ pub async fn prepare(
             (f, bytes, false)
         };
         let _ = progress.send("verify".into());
-        stage(f, bytes, stock)
+        stage(f, bytes, stock, false)
     })
     .await
     .map_err(|e| e.to_string())?
@@ -300,9 +319,16 @@ pub async fn prepare_file(
     tauri::async_runtime::spawn_blocking(move || {
         let c: Value = serde_json::from_str(&cached(&app)).map_err(|e| e.to_string())?;
         let digest = format!("{:x}", Sha256::digest(&bytes));
-        let f = local_match(&c, &id, &digest)?;
+        let f = match local_match(&c, &id, &digest) {
+            Ok(f) => f,
+            Err(e) if id.is_empty() && e == "@deck:unknown" => {
+                let f = local::inspect(&bytes, &digest).ok_or("@deck:invalidLocal")?;
+                return stage(f, bytes, false, true);
+            }
+            Err(e) => return Err(e),
+        };
         let stock = STOCK.iter().any(|row| row.3 == digest);
-        stage(f, bytes, stock)
+        stage(f, bytes, stock, false)
     })
     .await
     .map_err(|e| e.to_string())?
@@ -311,6 +337,7 @@ pub async fn prepare_file(
 pub async fn install(
     ticket: u64,
     confirmation: String,
+    custom_confirmed: bool,
     legacy_confirmed: bool,
     flash_id: String,
     progress: tauri::ipc::Channel<String>,
@@ -321,7 +348,8 @@ pub async fn install(
         if !allowed_chip(&job.product, &flash_id) {
             return Err("@deck:chipUnknown".into());
         }
-        if (job.product == "FM-1_014" && !legacy_confirmed)
+        if (job.custom && !custom_confirmed)
+            || (job.product == "FM-1_014" && !legacy_confirmed)
             || job.ticket != ticket
             || job.created.elapsed() > Duration::from_secs(300)
             || !matches!(confirmation.as_str(), "ПРОШИТЬ" | "FLASH")
