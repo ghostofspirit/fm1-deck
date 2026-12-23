@@ -6,6 +6,9 @@ Browse firmware, play online demos and identify an M-VAVE FM-1 over USB MIDI on 
 
 **[Download the latest RPM or Flatpak for x86_64](https://github.com/ghostofspirit/fm1-deck/releases/latest)**
 
+> [!WARNING]
+> **Flash firmware and restore backups at your own risk.** A failed write can erase projects and presets or prevent your FM-1 from starting. Save your edits and back up your device first. Keep power and USB connected throughout the write.
+
 ![Firmware catalog](docs/screenshots/en-catalog.png)
 
 | FM-1 memory and Flash ID | Language and themes |
