@@ -92,14 +92,26 @@ sudo udevadm control --reload
 
 Flashing can cause data loss. Back up your work before proceeding. Connect a single FM-1 in normal mode and close other MIDI apps. Deck cannot resume an interrupted write or recover a device stuck in bootloader mode.
 
-- **Flash** on a catalog tile opens the progress dialog and starts checking and downloading the release.
+- **Flash** or **Update** on a catalog tile opens the progress dialog and starts checking and downloading the release.
 - Open a detail card for **Flash from web** or **From file**. Local files must match the selected release.
 - **Flash from file** above the grid identifies a local file by SHA-256. If several releases match, choose the correct card. An uncatalogued standard FM-1 .fwsc with a non-factory ID (100 and up) requires header, file list and payload CRC checks, a 20-marker layout, a flash image and a separate trust confirmation. The displayed SHA-256 is for independent comparison. CRC cannot establish authenticity or hardware compatibility.
 - **Compatible only** uses Firmware Hub chip metadata. Deck requests read-only M-BOOT INFO after MIDI identification. Without a reading or saved profile, the filter shows releases listed for both revisions. Deck does not restart the device to read Flash ID. See [M-Flasher](https://github.com/jvitkauskas/m-flasher) and [credits](THIRD_PARTY.md).
 - **Factory firmware** offers V16 from [M-VAVE](https://www.m-vave.com/product?id=fm-1), V15 from The Firmware Hub pinned to the [vendor archive](https://github.com/m-vave/fm1_open/blob/main/sdk/firmware/FM-1_015.fwsc), and V14 read from the M-VAVE updater archive in memory without running the Windows program. Each version has a pinned digest, size and model identifier. Factory firmware can replace the bootloader. Confirm hardware compatibility before using V14. Skip V14 if unsure about your chip revision. See the [manufacturer's compatibility notice](https://forum.m-vave.com/topic/89).
 - **V09** matches the [archived M-VAVE file](https://web.archive.org/web/20260718061235id_/https://yms-file-store.oss-cn-hongkong.aliyuncs.com/software/firmware/FM-1.fwsc). Check Flash Chip in M-Flasher Device Info. If the device does not report its ID, enter the verified original chip ID manually. Compatibility is unconfirmed even on early devices.
 
-Review the target name and version. Click Flash or Update within five minutes. Type **FLASH** (Russian **ПРОШИТЬ**) only for an unknown file, uncertain compatibility or when skipping backup. Until confirmation, Deck sends only identity and device information queries. Keep power and USB connected, leave Deck open and prevent sleep. The progress bar shows stages. During transfer, Deck counts blocks and waits for the expected identifier on restart. Multiple projects can share an identifier. A matching reply does not verify the device's memory.
+### Confirming installation
+
+Check the firmware name and version. For a verified, compatible release, leave **Back up before flashing** checked and click **Flash** or **Update**. No typing is needed. You have five minutes to confirm.
+
+Deck asks for a confirmation word only when:
+
+- The local file’s checksum does not match a known release.
+- The release requires a specific flash chip and Deck cannot confirm compatibility.
+- You turned off the backup for this installation.
+
+Deck blocks installation if it detects an incompatible chip.
+
+Keep power and USB connected, leave Deck open and prevent sleep. The progress bar shows stages. During transfer, Deck counts blocks and waits for the expected identifier on restart. Multiple projects can share an identifier. A matching reply does not verify the device's memory.
 
 Community installation supports stable FM-1 `.fwsc` releases marked `chip=new` without a special loader. Beta releases and `.area` files are unsupported. Community files and checksums come from the same source. Integrity checks do not guarantee safe firmware.
 
