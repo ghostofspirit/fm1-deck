@@ -20,7 +20,10 @@ function modal(title,content){
  covers(dialog);
 }
 dialog.addEventListener('close',()=>{
- if(!dialog.open){if(el("file"))document.body.append(el("file"));flow++;preparing=false;dialog.replaceChildren()}
+ if(!dialog.open){if(el("file"))document.body.append(el("file"));flow++;preparing=false;dialog.replaceChildren();
+  // Returning from profiles, backups or an operation may change the device and history.
+  if(el('devicePage').open)showInstrument();
+ }
 });
 dialog.oncancel=e=>{if(transferring)e.preventDefault()};
 function showFactory(){

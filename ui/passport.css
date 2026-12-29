@@ -1,0 +1,185 @@
+/* A separate surface keeps the passport open under a profile or backup dialog. */
+#devicePage {
+ --gutter:clamp(24px,3.3vw,42px);
+ width:min(1090px,95vw); max-width:none; max-height:94dvh;
+ padding:0; border-radius:22px; overscroll-behavior:contain;
+ box-shadow:0 28px 100px #0006; scrollbar-width:thin;
+}
+#devicePage::backdrop {background:#080b11c9;backdrop-filter:blur(8px)}
+#closePassport {
+ position:absolute; right:16px; top:16px; z-index:2;
+ display:grid; place-items:center; width:36px; height:36px;
+ padding:0; border-radius:50%;
+ color:white; background:#0b152d70; border:1px solid #fff3; backdrop-filter:blur(12px);
+}
+#closePassport:hover {background:#0b152dcc}
+/* Only the illustration changes color. The rest of the UI follows the Deck theme. */
+@property --night {syntax:"<color>";inherits:true;initial-value:#0d1b29}
+@property --horizon {syntax:"<color>";inherits:true;initial-value:#165464}
+@property --sky {syntax:"<color>";inherits:true;initial-value:#4dc7c8}
+@property --sun {syntax:"<color>";inherits:true;initial-value:#ffd197}
+@media (prefers-reduced-motion:no-preference) {
+ #instrument {transition:--night .32s,--horizon .32s,--sky .32s,--sun .32s}
+}
+#instrument[data-finish=lagoon] {
+ --night:#0d1b29; --horizon:#165464; --sky:#4dc7c8; --sun:#ffd197; --mist:#a8e8ed;
+}
+#instrument[data-finish=amber] {
+ --night:#241725; --horizon:#853c45; --sky:#f47e45; --sun:#ffdc91; --mist:#ffcf99;
+}
+#instrument[data-finish=iris] {
+ --night:#191631; --horizon:#4b3483; --sky:#9f80ef; --sun:#ffb7a3; --mist:#e1c4ff;
+}
+#instrument[data-finish=graphite] {
+ --night:#11141c; --horizon:#384967; --sky:#8d9ebe; --sun:#e4c4b8; --mist:#c4d7f4;
+}
+.studio {
+ position:relative; isolation:isolate; display:grid; align-items:center;
+ grid-template-columns:43% 57%; overflow:hidden; color:#fff;
+ background:
+  linear-gradient(90deg,var(--night) 0%,transparent 72%),
+  radial-gradient(ellipse at 92% 93%,var(--sun) 0%,transparent 41%),
+  radial-gradient(ellipse at 75% 55%,var(--sky) 2%,transparent 60%),
+  linear-gradient(140deg,var(--night) 16%,var(--horizon) 71%,var(--sky));
+}
+.soundlines {
+ position:absolute; inset:0; width:100%; height:100%; z-index:-1;
+ fill:none; stroke:#fff; stroke-width:.85; opacity:.2;
+ mask-image:linear-gradient(95deg,transparent 19%,#000 68%); pointer-events:none;
+}
+.identity {min-width:0; padding:32px 0 32px var(--gutter)}
+.maker {
+ display:flex; align-items:center; flex-wrap:wrap; gap:0 12px;
+ color:var(--mist); text-transform:uppercase;
+ font:650 11px/1.6 'Noto Sans',sans-serif; letter-spacing:1.75px;
+}
+.maker span {opacity:.55}
+.identity h2 {
+ font:800 clamp(66px,7.8vw,98px)/1 Montserrat,'Noto Sans',sans-serif;
+ letter-spacing:-.065em; margin:15px 0 12px -.046em;
+}
+.identity h2.medium {font-size:clamp(40px,4.3vw,58px)}
+.identity h2.long {font-size:clamp(28px,3.1vw,39px);line-height:1.12;letter-spacing:-.04em}
+.deviceLink {display:flex;align-items:center;gap:10px;font-size:14px;font-weight:550;overflow-wrap:anywhere}
+.deviceLink::before {
+ display:block; content:""; width:8px; height:8px; border-radius:50%;
+ background:#b9c3cf; box-shadow:0 0 0 4px #b9c3cf15; flex:none; margin-left:3px;
+}
+.deviceLink.live::before {background:#88fac1;box-shadow:0 0 0 4px #60ffc313,0 0 14px #70ffbf99}
+.instrumentInfo {
+ display:flex; align-items:center; gap:13px clamp(18px,2.1vw,32px); flex-wrap:wrap;
+ font-size:15px; font-weight:600; margin:26px 0; overflow-wrap:anywhere;
+}
+.instrumentInfo small {
+ display:block; margin-bottom:5px; font:500 12px 'Noto Sans',sans-serif;
+ letter-spacing:.25px; color:#ecf5ffd6;
+}
+#passportChip {
+ color:white; background:none; padding:0; text-align:left; font:inherit;
+ border-radius:2px; padding-left:clamp(18px,2.1vw,32px); border-left:1px solid #fff3;
+}
+#passportChip span {display:flex;align-items:center;gap:3px}
+#passportChip svg {width:15px;height:15px;color:var(--mist)}
+#passportChip:hover span {color:var(--mist)}
+.instrumentInfo .on {font-size:12px;padding:7px 10px}
+.finishes {display:flex;gap:5px;align-items:center}
+.finishes button {
+ border-radius:50%; padding:4px; background:none; border:1.5px solid transparent;
+ width:32px; height:32px; display:grid;
+}
+.finishes button::before {
+ content:""; border-radius:50%; border:1px solid #fff3;
+ background:linear-gradient(135deg,#fff5,transparent 50%,#0003),var(--paint);
+}
+.finishes [data-color=lagoon] {--paint:#13aebc}
+.finishes [data-color=amber] {--paint:#f48731}
+.finishes [data-color=iris] {--paint:#9564dc}
+.finishes [data-color=graphite] {--paint:#535865}
+.finishes button:hover {border-color:#ffffff75}
+.finishes button[aria-pressed=true] {border-color:white}
+.finishName {margin-left:8px;color:#f4f6ffdc;font-size:13px}
+.photoStage {position:relative;margin:26px 7% 36px 0;pointer-events:none}
+.photoStage::before {
+ position:absolute; content:""; inset:43% 11% 1% 14%; transform:rotate(-16deg);
+ background:#0d1020ad; border-radius:45%; filter:blur(22px);
+}
+#devicePage .instrumentPhoto {
+ position:relative; width:100%; height:auto; aspect-ratio:1500/842; padding:0; background:none;
+ filter:drop-shadow(0 11px 8px #08122154); user-select:none;
+}
+#devicePage .previousFinish {position:absolute;inset:0;filter:none}
+.synthTools {
+ display:flex; flex-wrap:wrap; align-items:center; column-gap:clamp(10px,1.3vw,20px); row-gap:8px;
+ padding:17px var(--gutter); background:color-mix(in srgb,var(--panel) 55%,var(--bg));
+ border-bottom:1px solid var(--line);
+}
+.synthTools button {
+ display:inline-flex; align-items:center; justify-content:center; gap:9px;
+ font-size:14px; padding:12px 14px; background:transparent;
+}
+.synthTools button:last-child {margin-left:auto}
+.synthTools button:not(.on) svg {color:var(--accent)}
+.synthTools button:not(.on):hover {background:var(--control)}
+.synthTools button.on {background:var(--accent);color:var(--bg);font-weight:650;padding-inline:20px}
+.synthTools button.on:hover {filter:brightness(1.09)}
+#liveInfo:not(:empty) {padding:12px var(--gutter);background:var(--tint);font-size:14px;overflow-wrap:anywhere}
+#liveInfo p {color:var(--ink);margin:0}
+.passportLog {
+ display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:calc(var(--gutter) * 1.15);
+ padding:26px var(--gutter) 30px;
+}
+.passportLog h3 {
+ display:flex; align-items:center; gap:10px; font:700 18px/1.4 Montserrat,'Noto Sans',sans-serif;
+ letter-spacing:-.4px; margin:0 0 14px;
+}
+.passportLog h3 svg {color:var(--accent);flex:none}
+.passportLog p {font-size:14px;margin:10px 0 0;max-width:48ch}
+.passportLog .stateRow {gap:8px; padding:15px 0; flex-wrap:nowrap}
+.passportLog .stateRow>div {min-width:0}
+.passportLog .stateRow small {font:12px/1.55 'Noto Sans',sans-serif;font-variant-numeric:tabular-nums}
+.passportLog .stateRow b {color:var(--ink);font-weight:650}
+.passportLog .stateRow button {font-size:12px;line-height:1.4;padding:9px 11px;color:var(--accent)}
+#states .stateRow b {display:block;font-size:15px;margin-bottom:2px}
+#states details {margin-top:5px}
+#states summary {cursor:pointer;font-size:13px;color:var(--muted)}
+#states summary:hover {color:var(--accent)}
+#activity .stateRow {position:relative;padding-left:21px;font-size:13px}
+#activity .stateRow::before {
+ position:absolute;content:"";top:21px;left:2px;width:7px;height:7px;
+ background:var(--accent);border-radius:50%;
+}
+#activity .stateRow::after {
+ position:absolute;content:"";top:34px;bottom:-16px;left:5px;width:1px;
+ background:var(--line);
+}
+#activity .stateRow:last-child::after {display:none}
+#activity .stateRow+.stateRow {border-color:transparent;padding-top:8px}
+#activity .stateRow+.stateRow::before {top:14px}
+#activity .stateRow+.stateRow::after {top:27px}
+#activity small {margin-bottom:3px}
+#activity b {display:block;font-size:14px}
+@media (max-width:1010px) {
+ .studio {grid-template-columns:46% 54%}
+ .identity {padding-block:26px}
+ .instrumentInfo {margin:20px 0;font-size:14px;column-gap:13px}
+ #passportChip {padding-left:13px}
+ .synthTools {column-gap:5px}
+ .synthTools button,.synthTools button.on {padding:11px 9px;gap:7px;font-size:13px}
+ .passportLog {gap:24px}
+ .passportLog h3 {font-size:16px}
+ .passportLog .stateRow {flex-wrap:wrap}
+}
+@media (max-width:850px) {
+ .photoStage {margin:26px 5% 30px -2%}
+ .maker {font-size:10px;letter-spacing:1px}
+ .synthTools {padding-inline:14px}
+ .synthTools button,.synthTools button.on {padding-inline:7px;gap:6px;font-size:12px}
+ .synthTools svg {width:17px}
+ .passportLog .stateRow button {padding:8px}
+}
+@media (max-width:730px) {
+ .passportLog,.studio {grid-template-columns:1fr}
+ .identity {padding:32px var(--gutter) 0}
+ .photoStage {margin:14px auto 28px;width:84%;max-width:430px}
+ .synthTools button:last-child {margin-left:0}
+}

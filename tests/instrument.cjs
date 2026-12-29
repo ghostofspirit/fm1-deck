@@ -52,3 +52,14 @@ assert.equal(ctx.reportCanCheck(copy,{socket:'usb1',serial:'s2'}),'connectionCha
 assert.equal(ctx.reportCanCheck(other,{socket:'usb1'}),'otherUnit');
 ctx.connectedId='';
 assert.equal(ctx.reportCanCheck(copy,{socket:'usb1'}),'connect');
+// A finish is local decoration. Only bundled artwork can be selected.
+assert.equal(ctx.passportFinish(),'lagoon');
+for(const id of vm.runInContext('finishes',ctx)){
+ storage.set('deck.finish',id);
+ assert.equal(ctx.passportFinish(),id);
+ assert(fs.existsSync(__dirname+'/../ui/fm1-'+id+'.webp'));
+}
+storage.set('deck.finish','../other');
+assert.equal(ctx.passportFinish(),'lagoon');
+ctx.localStorage.getItem=()=>{throw Error('disabled')};
+assert.equal(ctx.passportFinish(),'lagoon');

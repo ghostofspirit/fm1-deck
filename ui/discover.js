@@ -164,7 +164,7 @@ el('viewMode').onclick=()=>{
  setView(next);localStorage.setItem('deck.view',next);
 };
 document.addEventListener('keydown',e=>{
- if(e.defaultPrevented||transferring||preparing||dialog.open||el('settings').open||e.metaKey||e.altKey||e.ctrlKey||e.shiftKey||e.target.closest('input,textarea,select,button,[contenteditable]'))return;
+ if(e.defaultPrevented||transferring||preparing||dialog.open||el('devicePage').open||el('settings').open||e.metaKey||e.altKey||e.ctrlKey||e.shiftKey||e.target.closest('input,textarea,select,button,[contenteditable]'))return;
  if(e.code==='Slash'){e.preventDefault();el('query').focus()}
  if(e.code==='KeyL')el('viewMode').click();
  if(e.code==='KeyF')el('fav').click();

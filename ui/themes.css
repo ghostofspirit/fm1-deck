@@ -136,9 +136,6 @@ article .versionTag{padding:7px 15px 0}
 .synthCard h2{margin:10px 0 4px;font-size:26px;letter-spacing:-.7px}
 .synthCard p{margin:4px 0 14px}
 .synthCard small{color:var(--accent)}
-.synthTools button{flex:1}
-#instrument h3{margin:22px 0 4px}
-#instrument p{margin-top:5px;font-size:14px}
 .stateRow{border-top:1px solid var(--line);display:flex;align-items:center;gap:12px;padding:13px 0;flex-wrap:wrap}
 .stateRow>div{flex:1 1 190px;overflow-wrap:anywhere;line-height:1.55}
 .stateRow small{display:block;letter-spacing:0;line-height:1.55}

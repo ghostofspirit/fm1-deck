@@ -122,14 +122,21 @@ async function readerDialog(mode='info',record=null,dir=''){
  const socket=socketKey,expected=connectedId,manual=mode==='oct',backup=mode==='backup',restore=mode==='restore';
  const title=t(manual?'octTitle':backup?'backupCreate':restore?'restoreTitle':'readerTitle');
  if(!socket||!expected?.startsWith('FM-1_'))return modal(title,'<p>'+t('normalMode')+'</p>');
+ // The passport remains open underneath the cancellable reader check.
+ const fromPassport=!dialog.open;
+ if(fromPassport)modal(title,'<p role="status">'+t('checking')+'</p>');
  const token=flow;
  try{await call('reader_ready')}
  catch(err){if(token===flow&&dialog.open)modal(title,'<p>'+esc(translateMessage(err))+'</p>');return}
- if(token!==flow||!dialog.open||socket!==socketKey||expected!==connectedId)return;
+ if(token!==flow||!dialog.open)return;
+ if(socket!==socketKey||expected!==connectedId){
+  if(fromPassport)modal(title,'<p>'+t('connectionChanged')+'</p>');
+  return;
+ }
  modal(title,'<p>'+t(manual?'octHelp':restore?'restoreWarn':'readerIntro')+'</p>'+
    (backup?'<p>'+t('backupWhy')+'</p><p class="digest">'+esc(dir)+'</p>':restore?snapshotDetail(record)+'<label>'+t('restorePrompt')+'<input autocomplete="off" id="restoreConfirm"></label>':manual?'':'<p>'+t('readerDetail')+'</p>')+
    '<div class="line"><button class="on" id="readStart">'+t(manual?'octStart':backup?'backupBegin':restore?'restoreStart':'readerStart')+'</button><button id="backChip">'+t('cancel')+'</button></div>');
- el('backChip').onclick=()=>backup||restore?showBackups():chipPanel();
+ el('backChip').onclick=()=>fromPassport?dialog.close():backup||restore?showBackups():chipPanel();
  if(restore){
   const btn=el('readStart');btn.disabled=true;
   el('restoreConfirm').oninput=e=>btn.disabled=e.target.value!==t('restoreWord');

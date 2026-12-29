@@ -36,62 +36,161 @@ function instrumentButton(container,label,handler,primary=false){
  if(primary)btn.className='on';
  container.append(btn);return btn;
 }
-async function showInstrument(){
- const key=unitKey||activeProfile?.unit||'',socket=socketKey,identity=connectedId;
- const live=!!(socket&&identity?.startsWith('FM-1_'));
- const f=currentRelease();
- modal(t('instrument'),'<div id="instrument"></div>');
- const box=el('instrument');
- const profile=activeProfile?.name||'M-VAVE FM-1';
- box.innerHTML='<div class="synthCard"><small>'+esc(live?t('connected')+identity:t('deviceOffline'))+'</small><h2>'+esc(profile)+'</h2>'+
- '<p>'+esc(live?currentTitle():t('normalMode'))+'</p><div class="line" id="synthActions"></div></div>'+
- '<div class="line synthTools"></div><div id="states"></div><div id="activity"></div>';
- const actions=el('synthActions');
- instrumentButton(actions,'Flash ID · '+(flashChip||t('notRead'))+(activeProfile&&!directChip?' · '+t('fromProfile'):''),()=>chipPanel());
- if(f&&hasUpdate(f))instrumentButton(actions,t('updateNow')+' → '+f.version,()=>f.stock?showFactory():show(f),true);
+const finishes=['lagoon','amber','iris','graphite'];
+function passportFinish(){
+ try{
+  const saved=localStorage.getItem('deck.finish');
+  if(finishes.includes(saved))return saved;
+ }catch{}
+ return finishes[0];
+}
+function paintFinish(box,id){
+ if(!finishes.includes(id)||box.dataset.finish===id)return;
+ const photo=box.querySelector('.instrumentPhoto');
+ if(photo.naturalWidth&&matchMedia('(prefers-reduced-motion: no-preference)').matches){
+  const previous=photo.cloneNode();
+  previous.classList.add('previousFinish');
+  photo.after(previous);
+  previous.animate([{opacity:1},{opacity:0}],{duration:280,easing:'ease-out'}).onfinish=()=>previous.remove();
+ }
+ box.dataset.finish=id;
+ photo.src='fm1-'+id+'.webp';
+ box.querySelector('.finishName').textContent=t(id);
+ for(const button of box.querySelectorAll('[data-color]'))
+  button.setAttribute('aria-pressed',String(button.dataset.color===id));
+}
+function passportIcon(name){
+ const paths={
+  close:'M6 6l12 12M6 18 18 6',
+  arrow:'m9 6 6 6-6 6',
+  create:'M12 3v18M3 12h18',
+  archive:'M3 7v12a1 1 0 0 0 1 1h16a1 1 0 0 0 1-1V8H3V5a1 1 0 0 1 1-1h5l3 3h8a1 1 0 0 1 1 1M9 12h6',
+  pulse:'M2 12h5l3-9 4 18 3-9h5',
+  projects:'M3 10v4m4-8v12m5-15v18m5-13v8m4-6v4',
+  states:'m2 7 10-5 10 5-10 5zM2 12l10 5 10-5M2 17l10 5 10-5',
+  history:'M3 4v5h5M3 9a9 9 0 1 1 0 6M12 7v5l3 2'
+ };
+ return '<svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="'+paths[name]+'"/></svg>';
+}
+function passportWaves(){
+ const paths=Array.from({length:18},(_,i)=>
+  '<path d="M0 '+(256+i*4)+' C290 '+(248-i*10)+' 297 '+(14+i*18)+' 550 '+(141+i*10)+' S870 '+(407-i*15)+' 1100 '+(10+i*8)+'"/>');
+ return '<svg class="soundlines" viewBox="0 0 1100 360" preserveAspectRatio="none" aria-hidden="true">'+paths.join('')+'</svg>';
+}
+function passportCover(box,live,f){
+ const title=activeProfile?.name||'FM-1';
+ const model=title.toUpperCase()==='FM-1'?'M-VAVE':'M-VAVE FM-1';
+ const status=live?t('connected')+connectedId:t('deviceOffline');
+ const chip=(flashChip||t('notRead'))+(activeProfile&&!directChip?' · '+t('fromProfile'):'');
+ const size=title.length>16?'long':title.length>6?'medium':'';
+ box.innerHTML=`
+  <div class="studio">
+   ${passportWaves()}
+   <div class="identity">
+    <div class="maker">${model}<span>/</span>${t('passportTitle')}</div>
+    <h2 class="${size}">${esc(title)}</h2>
+    <div class="deviceLink${live?' live':''}">${esc(status)}</div>
+    <div class="instrumentInfo">
+     <div><small>${t('runningFirmware')}</small><div>${esc(live?currentTitle():'—')}</div></div>
+     <button id="passportChip"><small>Flash ID</small><span>${esc(chip)}${passportIcon('arrow')}</span></button>
+    </div>
+    <div class="finishes" role="group" aria-label="${t('bodyColor')}"><span class="finishName"></span></div>
+   </div>
+   <div class="photoStage"><img class="instrumentPhoto" alt="" draggable="false"></div>
+  </div>
+  <div class="synthTools" id="synthActions"></div><div id="liveInfo" role="status"></div>
+  <div class="passportLog">
+   <div><h3>${passportIcon('states')}${t('states')}</h3><div id="states"></div></div>
+   <div><h3>${passportIcon('history')}${t('recentActions')}</h3><div id="activity"></div></div>
+  </div>`;
+ el('passportChip').onclick=()=>chipPanel();
+ const palette=box.querySelector('.finishes');
+ for(const id of finishes){
+  const button=document.createElement('button');
+  button.dataset.color=id;
+  button.title=t('bodyColor')+' · '+t(id);
+  button.setAttribute('aria-label',t(id));
+  button.onclick=()=>{
+   paintFinish(box,id);
+   try{localStorage.setItem('deck.finish',id)}
+   catch{el('liveInfo').textContent=t('finishStorage')}
+  };
+  palette.insertBefore(button,palette.lastElementChild);
+ }
+ paintFinish(box,passportFinish());
+ if(live&&f&&hasUpdate(f))
+  instrumentButton(box.querySelector('.instrumentInfo'),t('updateNow')+' → '+f.version,()=>f.stock?showFactory():show(f),true);
+}
+function passportTools(box,live,socket,identity){
+ const tools=el('synthActions');
+ function tool(icon,label,handler,primary=false){
+  const button=instrumentButton(tools,t(label),handler,primary);
+  button.insertAdjacentHTML('afterbegin',passportIcon(icon));
+  return button;
+ }
+ if(live)tool('create','backupCreate',async()=>{
+  try{
+   const {dir}=await call('backups');
+   if(box.isConnected&&socket===socketKey&&identity===connectedId&&!dialog.open)readerDialog('backup',null,dir);
+  }catch(e){if(box.isConnected)el('liveInfo').textContent=translateMessage(e)}
+ },true);
+ tool('archive','backupMenu',showBackups);
  if(live&&feluccaLiveAvailable()){
-  const info=document.createElement('div');actions.after(info);
-  const check=instrumentButton(actions,t('liveProjects'),async()=>{
+  const info=el('liveInfo');
+  const check=tool('projects','liveProjects',async()=>{
    check.disabled=true;
    try{await readProjects(info)}finally{check.disabled=false}
   });
-  check.id='liveProjects'; info.id='liveInfo';
+  check.id='liveProjects';
  }
- const tools=box.querySelector('.synthTools');
- instrumentButton(tools,t('backupMenu'),showBackups);
- instrumentButton(tools,t('diagnostics'),diagnostics);
- if(live)instrumentButton(tools,t('backupCreate'),async()=>{
-  try{const dir=(await call('backups')).dir;if(box.isConnected&&socket===socketKey)readerDialog('backup',null,dir)}
-  catch(e){if(box.isConnected)el('states').textContent=translateMessage(e)}
- });
- let rows=[],dir='';
- try{({rows,dir}=await call('backups'))}
- catch(e){if(box.isConnected)el('states').textContent=translateMessage(e)}
- if(!box.isConnected||socket!==socketKey||identity!==connectedId)return;
+ tool('pulse','diagnostics',diagnostics,!live);
+}
+async function showInstrument(){
+ const key=unitKey||activeProfile?.unit||'',socket=socketKey,identity=connectedId;
+ const live=!!(socket&&identity?.startsWith('FM-1_'));
+ const page=el('devicePage'),box=document.createElement('div');
+ const prevFocus=page.contains(document.activeElement)?document.activeElement.id:'';
+ const scroll=page.open?page.scrollTop:0;
+ const close=document.createElement('button');
+ close.id='closePassport';close.title=t('close');close.setAttribute('aria-label',t('close'));
+ close.innerHTML=passportIcon('close');close.onclick=()=>page.close();
+ box.id='instrument';
+ page.replaceChildren(close,box);page.setAttribute('aria-label',t('passportTitle'));
+ passportCover(box,live,currentRelease());
+ passportTools(box,live,socket,identity);
+ if(!page.open)page.showModal();
+ else if(document.hasFocus())(el(prevFocus)||close).focus({preventScroll:true});
  const states=el('states'),activity=el('activity');
+ let rows=[],dir='',error='';
+ try{({rows,dir}=await call('backups'))}
+ catch(e){error=translateMessage(e)}
+ if(!page.open||!box.isConnected||socket!==socketKey||identity!==connectedId)return;
  const latest=recentSnapshots(rows,key);
- const heading=document.createElement('h3');heading.textContent=t('states');states.append(heading);
- const help=document.createElement('p');
- help.textContent=!key?t('noUnit'):latest.length?t('switchHelp'):t('noSnapshots');states.append(help);
+ if(error||!latest.length){
+  const help=document.createElement('p');
+  help.textContent=error||t(key?'noSnapshots':'noUnit');states.append(help);
+ }
  for(const row of latest){
   const entry=document.createElement('div');entry.className='stateRow';
   entry.innerHTML='<div><b>'+esc(row.firmware)+'</b><small>'+esc(savedAt(row))+'</small></div>';
   if(live)instrumentButton(entry,t('reviewRestore'),()=>readerDialog('restore',row,dir));
   states.append(entry);
  }
- activity.innerHTML='<h3>'+t('recentActions')+'</h3>';
+ if(latest.length)states.insertAdjacentHTML('beforeend','<details><summary>'+t('restoreHelp')+'</summary><p>'+t('switchHelp')+'</p></details>');
  const actionsLog=historyRows().filter(e=>!key||e.unit===key||!e.unit);
  if(!actionsLog.length){const p=document.createElement('p');p.textContent=t('noActivity');activity.append(p)}
  for(const e of actionsLog){
   const row=document.createElement('div');row.className='stateRow';
   const date=new Date(e.time).toLocaleString(language==='ru'?'ru-RU':'en-GB');
-  const label=[e.from,e.to].filter(Boolean).join(' → ');
-  row.innerHTML='<div><small>'+esc(date)+' · '+t(e.action)+(!e.unit?' · '+t('unlinked'):'')+'</small>'+esc(label)+'</div>';
+  const label=e.from===e.to?e.from:[e.from,e.to].filter(Boolean).join(' → ');
+  row.innerHTML='<div><small>'+esc(date)+(!e.unit?' · '+t('unlinked'):'')+'</small><b>'+t(e.action)+'</b> '+esc(label)+'</div>';
   const before=matchingCopy(e,rows,key);
   if(live&&before&&['installed','restored'].includes(e.action))instrumentButton(row,t('rollback'),()=>readerDialog('restore',before,dir));
   activity.append(row);
  }
+ page.scrollTop=scroll;
 }
+el('devicePage').onclose=()=>{if(!el('devicePage').open)el('devicePage').replaceChildren()};
 el('passport').onclick=showInstrument;
 async function diagnostics(){
  modal(t('diagnostics'),'<div id="report" role="status">'+t('checking')+'</div>');

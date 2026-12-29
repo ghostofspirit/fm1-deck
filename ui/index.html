@@ -12,9 +12,9 @@ article .stats{margin-top:auto;padding:10px 15px}
 .actions>*{font-size:13px;padding:9px 12px;border-radius:9px;background:#303235}
 .actions .flash{margin-left:auto;background:#dafa73;color:#101112;font-weight:bold}
 .actions .flash:hover{background:#eaffad}
-</style><link rel="stylesheet" href="deck.css"><link rel="stylesheet" href="themes.css">
-<header><strong><b>///</b> FM-1 DECK <small>0.8.1</small></strong><i id="lamp"></i><span id="status" data-i18n="connect"></span><button id="chip" hidden></button><button id="current" hidden></button><button id="usb" data-i18n="find"></button><button id="prefs" aria-haspopup="dialog"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M3 6h4m4 0h10M3 12h10m4 0h4M3 18h6m4 0h8"/><circle cx="9" cy="6" r="2"/><circle cx="15" cy="12" r="2"/><circle cx="11" cy="18" r="2"/></svg><span data-i18n="settings"></span></button></header>
-<div id="sources"><button data-source="hub" aria-pressed="true">Firmware Hub</button><button data-source="editor" aria-pressed="false">FM1 Editor</button><a href="https://joakimeriksson.github.io/fm1-emu/" data-i18n="emulator"></a><button id="collections" data-i18n="collections"></button><button id="library" data-i18n="library"></button><button id="passport" data-i18n="instrument"></button><span id="feedback" role="status"></span><button id="refresh" data-i18n="refresh"></button></div>
+</style><link rel="stylesheet" href="deck.css"><link rel="stylesheet" href="themes.css"><link rel="stylesheet" href="passport.css">
+<header><strong><b>///</b> FM-1 DECK <small>0.8.2</small></strong><i id="lamp"></i><span id="status" data-i18n="connect"></span><button id="chip" hidden></button><button id="current" hidden></button><button id="usb" data-i18n="find"></button><button id="prefs" aria-haspopup="dialog"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M3 6h4m4 0h10M3 12h10m4 0h4M3 18h6m4 0h8"/><circle cx="9" cy="6" r="2"/><circle cx="15" cy="12" r="2"/><circle cx="11" cy="18" r="2"/></svg><span data-i18n="settings"></span></button></header>
+<div id="sources"><button data-source="hub" aria-pressed="true">Firmware Hub</button><button data-source="editor" aria-pressed="false">FM1 Editor</button><a href="https://joakimeriksson.github.io/fm1-emu/" data-i18n="emulator"></a><button id="collections" data-i18n="collections"></button><button id="library" data-i18n="library"></button><button id="passport" aria-haspopup="dialog" data-i18n="instrument"></button><span id="feedback" role="status"></span><button id="refresh" data-i18n="refresh"></button></div>
 <section id="hero"></section>
 <nav><input id="query" type="search" aria-label="Search" placeholder=""><select id="kind"><option value="" data-i18n="categories"></option></select><button id="demo" data-i18n="hasDemo"></button><button id="fav" data-i18n="favorites"></button><select id="sort"><option data-i18n="byInstalls"></option><option data-i18n="byDate"></option><option data-i18n="byStars"></option><option data-i18n="recentlyAdded"></option></select><button id="viewMode"></button><button id="compare"></button></nav>
 <div class="catalogRow"><small id="count" data-i18n="loading"></small>
@@ -28,10 +28,10 @@ article .stats{margin-top:auto;padding:10px 15px}
  <h2 data-i18n="theme"></h2>
  <h3 data-i18n="standard"></h3><div id="standard" class="swatches"></div>
  <h3 data-i18n="extra"></h3><div id="extra" class="swatches"></div>
- <h2>FM-1 Deck <small>0.8.1</small></h2>
+ <h2>FM-1 Deck <small>0.8.2</small></h2>
  <button id="deckCheck" data-i18n="deckCheck"></button><p id="deckRelease" role="status"></p>
  <p data-i18n="shortcuts"></p><p data-i18n="translatorHelp"></p>
  </div>
  <div class="settingsButtons"><button id="cancel" data-i18n="cancel"></button><button id="apply" class="on" data-i18n="done"></button></div>
 </dialog>
-<dialog id="detail"></dialog><script src="locale.js"></script><script src="sources.js"></script><script src="app.js"></script><script src="flash.js"></script><script src="profiles.js"></script><script src="backups.js"></script><script src="instrument.js"></script><script src="library.js"></script><script src="updates.js"></script><script src="discover.js"></script><script src="settings.js"></script></html>
+<dialog id="devicePage"></dialog><dialog id="detail"></dialog><script src="locale.js"></script><script src="sources.js"></script><script src="app.js"></script><script src="flash.js"></script><script src="profiles.js"></script><script src="backups.js"></script><script src="instrument.js"></script><script src="library.js"></script><script src="updates.js"></script><script src="discover.js"></script><script src="settings.js"></script></html>

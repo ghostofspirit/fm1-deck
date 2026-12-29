@@ -24,6 +24,12 @@ Browse firmware, play online demos and identify an M-VAVE FM-1 over USB MIDI on 
 - Create and verify a backup automatically before installation, save one manually or restore firmware and data from a previous backup.
 - Follow the system locale or select English or Russian. Choose from 17 themes including Nord.
 
+## Device passport
+
+Open **My FM-1** to check the connection, firmware and Flash ID. Backups, diagnostics and the activity log are below the synth. Select a color swatch to change the illustration and its background. Deck remembers the choice on this computer.
+
+![FM-1 passport in Amber with sample data](docs/screenshots/en-passport.png)
+
 ## Return to a saved firmware state
 
 1. Save your changes on the synth. Check the profile and version in **My FM-1**. If no profile exists, create a backup or read Flash ID and save the profile.
@@ -56,14 +62,14 @@ Choose one package. The packages are unsigned. Download SHA256SUMS alongside you
 ### Fedora 45 · RPM
 
 ```sh
-sudo dnf install ./fm1-deck-0.8.1-1.fc45.x86_64.rpm
+sudo dnf install ./fm1-deck-0.8.2-1.fc45.x86_64.rpm
 fm1-deck
 ```
 
 ### Flatpak · GNOME Platform 51
 
 ```sh
-flatpak install --user ./fm1-deck-0.8.1-x86_64.flatpak
+flatpak install --user ./fm1-deck-0.8.2-x86_64.flatpak
 flatpak run studio.serotoninja.fm1deck
 ```
 

@@ -144,7 +144,16 @@ async function scan(force=false){
   if(e==='@deck:otherInstance'){prev=null;changed=!!connectedId}
   resetProfile();connectedId=null;showDevice();statusKey='error';lastMidiError=e;status('MIDI · '+translateMessage(e))
  }
- finally{scanning=false;if(changed&&dialog.open){if(el('restoreReport'))el('restoreReport').dispatchEvent(new Event('connectionchange'));else if(el('instrument'))showInstrument();else if(el('profilePanel'))chipPanel();else if(el('playWait'))guideNext();}const state=[connectedId,flashChip,installedVersion].join('|');if(data.length&&scan.last!==state){scan.last=state;render()}}
+ finally{
+  scanning=false;
+  if(changed&&dialog.open){
+   if(el('restoreReport'))el('restoreReport').dispatchEvent(new Event('connectionchange'));
+   else if(el('profilePanel'))chipPanel();
+   else if(el('playWait'))guideNext();
+  }else if(changed&&el('devicePage').open)showInstrument();
+  const state=[connectedId,flashChip,installedVersion].join('|');
+  if(data.length&&scan.last!==state){scan.last=state;render()}
+ }
 }
 let transferring=false;
 el('usb').onclick=()=>scan(true);
