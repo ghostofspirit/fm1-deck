@@ -21,16 +21,17 @@ function endSound(s=session){
  if(s.button&&s.message&&el('feedback').textContent===s.message)el('feedback').textContent='';
  if(s.button){s.button.textContent=t('hear');s.button.setAttribute('aria-pressed','false')}
 }
-async function previewBytes(f,s,show){
+async function previewBytes(f,s){
  if(f.bytes)return f.bytes;
  const r=f.savedOffline?f:hubRecord(f)||f;
  if(soundCache.has(r.sha256))return soundCache.get(r.sha256);
  s.digest=r.sha256;
- s.report=pct=>show(t('download')+' · '+pct+'%');
  if(!fetchingSounds.has(r.sha256)){
   if(fetchingSounds.size>=3)throw '@deck:busy';
   const progress=new window.__TAURI__.core.Channel();
-  progress.onmessage=pct=>{if(session?.digest===r.sha256)session.report(pct)};
+  progress.onmessage=pct=>{
+   if(session?.digest===r.sha256&&session.stage==='fetch')session.report(pct);
+  };
   fetchingSounds.set(r.sha256,call('preview_package',{id:r.id,digest:r.sha256,version:r.version,progress}).finally(()=>fetchingSounds.delete(r.sha256)));
  }
  const bytes=new Uint8Array(await fetchingSounds.get(r.sha256));
@@ -41,20 +42,31 @@ async function previewBytes(f,s,show){
 async function startSound(f,ui,button){
  endSound();
  const s=session={id:String(performance.now()),button,pending:0,peak:0,time:0};
- const hint=ui?.hint||el('feedback');
- const set=text=>{if(session===s)hint.textContent=s.message=text};
+ const set=text=>{if(session===s&&button)el('feedback').textContent=s.message=text};
+ const stage=(name,label)=>{
+  if(session!==s)return;
+  s.stage=name;
+  if(ui)ui.status(name,label);
+  else set(label);
+ };
+ s.report=pct=>{
+  if(!Number.isInteger(pct)||pct<0||pct>100)return;
+  if(ui)ui.progress(pct);
+  else set(t('download')+' · '+pct+'%');
+ };
  if(button){
   button.textContent=t('stopSound');button.setAttribute('aria-pressed','true');
  }
  function fail(error){
   if(session!==s)return;
-  set(String(error).startsWith('@deck:')?translateMessage(error):t('noEmulation'));
+  const reason=String(error).startsWith('@deck:')?translateMessage(error):
+   t(s.stage==='audio'?'soundBlocked':s.stage==='fetch'?'unavailable':'noEmulation');
+  stage('error',reason);
   s.message='';
-  if(ui)ui.retry.hidden=false;
   endSound(s);
  }
  try{
-  set(t('soundLoading'));
+  stage('audio',t('audioOpening'));
   const ctx=s.ctx=new AudioContext({sampleRate:44100,latencyHint:'interactive'});
   const gain=s.gain=ctx.createGain();gain.gain.value=ui?Number(ui.level.value)/100:.24;
   gain.connect(ctx.destination);
@@ -63,9 +75,11 @@ async function startSound(f,ui,button){
   await resumed;
   clearTimeout(s.timeout);
   if(session!==s)return;
-  const [wasm,bytes]=await Promise.all([engineBytes||call('studio_engine'),previewBytes(f,s,set)]);
+  stage('fetch',t(f.bytes||f.savedOffline||soundCache.has(f.sha256)?'openingSound':'loadingSound'));
+  const [wasm,bytes]=await Promise.all([engineBytes||call('studio_engine'),previewBytes(f,s)]);
   if(session!==s)return;
-  set(t('soundLoading'));engineBytes=wasm;
+  stage('boot',t('soundLoading'));
+  engineBytes=wasm;
   const url=URL.createObjectURL(new Blob(['('+fmWorker.toString()+')();'],{type:'text/javascript'}));
   try{s.worker=new Worker(url)}finally{URL.revokeObjectURL(url)}
   s.send=m=>{if(session===s)s.worker.postMessage(m)};
@@ -85,7 +99,7 @@ async function startSound(f,ui,button){
    if(!s.playing&&data.ms>900){
     clearTimeout(s.timeout);s.playing=true;
     if(button){s.send({key:21,on:true});set(f.name+' · '+t('oneNote'))}
-    else set(t('virtualOnly'));
+    else{ui.bind(s);stage('ready',t('soundReady'))}
    }
    if(button&&s.playing&&data.ms>1800&&!s.released){s.released=true;s.send({key:21,on:false})}
    if(button&&data.ms>2700){set(s.peak>0.0005?'':t('pressPlay'));s.message='';endSound(s);return}
@@ -98,7 +112,6 @@ async function startSound(f,ui,button){
    if(ui)ui.paint(data);
    pump();
   };
-  if(ui)ui.bind(s);
   s.send({boot:bytes,engine:wasm});
  }catch(e){fail(e)}
 }
@@ -144,11 +157,19 @@ function openStudio(f){
  }).join('');
  const knob=(id,name)=>'<label>'+name+'<input type="range" min="-60" max="60" value="0" data-encoder="'+id+'"></label>';
  modal(t('emulator'),`<div id="studio">
-  <div class="playhead line"><div><h2>${esc(f.name)} <small>${esc(f.version)}</small></h2><span role="status" id="soundStatus"></span></div>
+  <div class="playhead line"><div><div class="soundTitle"><h2>${esc(f.name)} <small>${esc(f.version)}</small></h2><span id="soundStatus" role="status"></span></div><span class="virtualHint">${t('virtualOnly')}</span></div>
    <label>${t('level')}<input id="soundLevel" type="range" min="0" max="75" value="24"></label>
-   <button id="retryAudio" hidden>${t('tryAgain')}</button>
    <button id="chooseSound">${t('another')}</button></div>
-  <div class="virtualBody">
+  <div class="studioStage">
+   <div id="soundLoad">
+    <div class="soundSignal" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+    <div id="soundStep" role="status" aria-atomic="true"></div>
+    <div class="soundMeter" hidden>
+     <progress id="soundProgress" max="100" aria-labelledby="soundStep"></progress><span aria-hidden="true"></span>
+    </div>
+    <button id="retryAudio" class="on" hidden>${t('tryAgain')}</button>
+   </div>
+   <div class="virtualBody" inert>
    <div class="upperPanel">
     <div class="encBank">${knob(0,'SELECT')}${knob(6,'PRESETS')}${knob(1,'ALGORITHM')}<div>${pad(0,'OCT−')}${pad(1,'OCT+')}</div></div>
     <canvas id="lcd" width="240" height="240" aria-label="FM-1 LCD"></canvas>
@@ -157,6 +178,7 @@ function openStudio(f){
    </div>
    <div class="piano blackKeys">${piano([1,3,5,8,10,13,15,17,20,22,25],true)}</div>
    <div class="piano">${piano([0,2,4,6,7,9,11,12,14,16,18,19,21,23,24,26],false)}</div>
+  </div>
   </div>
   <div class="soundBottom line"><span>${t('keysHint')}</span>
   <label>MIDI <select id="keyboard"><option value="">${t('midiOff')}</option></select></label></div>
@@ -168,7 +190,32 @@ function openStudio(f){
  for(const key of box.querySelectorAll('[data-column]'))key.style.gridColumn=key.dataset.column+' / span 2';
  const cv=el('lcd').getContext('2d'),img=cv.createImageData(240,240);
  const pads=[...box.querySelectorAll('[data-note]')],leds=pads.map(p=>+p.dataset.note);
- const ui={hint:el('soundStatus'),level:el('soundLevel'),retry:el('retryAudio'),
+ const panel=box.querySelector('.virtualBody'),overlay=el('soundLoad'),step=el('soundStep');
+ const meter=el('soundProgress'),badge=el('soundStatus');
+ const ui={level:el('soundLevel'),retry:el('retryAudio'),
+  status(state,label){
+   const ready=state==='ready',failed=state==='error';
+   box.dataset.state=state;
+   panel.inert=!ready;
+   panel.setAttribute('aria-busy',String(!ready&&!failed));
+   inputs.disabled=!ready;
+   overlay.hidden=ready;
+   step.textContent=ready?'':label;
+   badge.textContent=ready?label:'';
+   ui.retry.hidden=!failed;
+   meter.parentElement.hidden=true;
+   meter.value=0;
+   if(failed){
+    inputs.value='';
+    el('midiHint').textContent='';
+   }
+  },
+  progress(pct){
+   if(pct<meter.value)return;
+   meter.parentElement.hidden=false;
+   meter.value=pct;
+   meter.nextElementSibling.textContent=pct+'%';
+  },
   paint({lcd,leds:values}){
    if(lcd){
     const rgba=img.data;
@@ -216,7 +263,6 @@ function openStudio(f){
     r.onchange=()=>{r.value='0';prior=0};
    }
    ui.level.oninput=()=>s.gain.gain.setTargetAtTime(+ui.level.value/100,s.ctx.currentTime,.015);
-   inputs.disabled=false;
    inputs.onchange=async()=>{
     s.events=new window.__TAURI__.core.Channel();
     s.events.onmessage=midi=>s.send({midi});

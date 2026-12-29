@@ -34,6 +34,8 @@ The screenshot shows sample data and the Lagoon finish. Amber, Iris and Graphite
 
 Use **Listen** on a supported card to play a single note. Choose **Play** to open the instrument. If one note is silent, try PLAY and the panel controls. You can also open a local .fwsc in **Virtual FM-1**.
 
+The panel shows download progress and synth startup. When **Ready to play** appears, use the keys. If startup fails, choose **Try again** or select another firmware.
+
 [![Felucca running in the virtual FM-1](docs/screenshots/en-studio.png)](docs/screenshots/en-studio.png)
 
 Play with the mouse, use A S D F and Z/X for octaves, or select a MIDI input. The virtual instrument never sends commands to your synth. Closing it clears virtual memory and disconnects the input. Emulation support varies and the result can sound or behave differently on hardware.
@@ -84,14 +86,14 @@ Choose one package. The packages are unsigned. Download SHA256SUMS alongside you
 ### Fedora 45 · RPM
 
 ```sh
-sudo dnf install ./fm1-deck-0.9.0-1.fc45.x86_64.rpm
+sudo dnf install ./fm1-deck-0.9.1-1.fc45.x86_64.rpm
 fm1-deck
 ```
 
 ### Flatpak · GNOME Platform 51
 
 ```sh
-flatpak install --user ./fm1-deck-0.9.0-x86_64.flatpak
+flatpak install --user ./fm1-deck-0.9.1-x86_64.flatpak
 flatpak run studio.serotoninja.fm1deck
 ```
 

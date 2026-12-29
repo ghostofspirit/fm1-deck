@@ -17,7 +17,7 @@
 .playhead h2{margin:0 0 3px;font:700 21px Montserrat,sans-serif;letter-spacing:-.6px}
 .playhead>div{flex:1;min-width:170px}
 .playhead label,.soundBottom label{display:flex;align-items:center;gap:10px}
-.playhead label,#soundStatus,.soundBottom{font-size:13px;color:var(--muted)}
+.playhead label,.virtualHint,.soundBottom{font-size:13px;color:var(--muted)}
 #soundLevel{width:100px;padding:0;cursor:pointer}
 #studio>small{font:12px 'Noto Sans',sans-serif;letter-spacing:0;color:var(--muted)}
 #studio>a{padding:0 0 0 10px;font-size:12px;color:var(--accent);background:none}
@@ -60,4 +60,42 @@
  .piano .pad{height:39px}.piano .pad::before{height:12px}
  .encBank{gap:4px}.blackKeys{margin-top:12px;padding-top:9px}
  .playhead{margin-block:4px 10px}.soundBottom{margin:6px 0}
+}
+
+/* Keep the loading and error messages on the instrument, at every window size. */
+.soundTitle{display:flex;align-items:center;gap:6px 12px;flex-wrap:wrap}
+.soundTitle h2{min-width:0;margin:0}
+#soundStatus:not(:empty){
+ display:inline-flex;align-items:center;gap:6px;padding:4px 10px;
+ background:var(--tint);color:var(--accent);border-radius:16px;
+ font-size:13px;font-weight:650;line-height:1.35
+}
+#soundStatus:not(:empty)::before{content:"✓";font-weight:800}
+.virtualHint{display:block;margin-top:3px}
+.studioStage{position:relative;isolation:isolate}
+#soundLoad{
+ position:absolute;inset:0;z-index:1;display:flex;align-items:center;justify-content:center;
+ flex-direction:column;gap:18px;text-align:center;padding:16px;border-radius:28px;
+ background:linear-gradient(155deg,#07141dbd,#040b14de);
+ -webkit-backdrop-filter:blur(5px);backdrop-filter:blur(5px);color:#fff
+}
+#soundStep{font:700 clamp(21px,3vw,29px)/1.28 Montserrat,'Noto Sans',sans-serif;letter-spacing:-.025em;max-width:95%;overflow-wrap:anywhere}
+.soundSignal{display:flex;height:44px;gap:6px;align-items:center;color:#8ef2e9}
+.soundSignal i{width:5px;height:34%;border-radius:8px;background:currentColor;box-shadow:0 0 16px #75ede84d}
+.soundSignal i:nth-child(2),.soundSignal i:nth-child(6){height:62%;animation-delay:-.22s}
+.soundSignal i:nth-child(3),.soundSignal i:nth-child(5){height:83%;animation-delay:-.44s}
+.soundSignal i:nth-child(4){height:100%;animation-delay:-.66s}
+.soundMeter{display:flex;align-items:center;gap:14px;width:min(330px,90%);font:700 16px/1.25 monospace;color:#8ef2e9}
+.soundMeter span{text-align:right;min-width:4ch}
+#soundProgress{width:100%;height:7px;min-width:0;appearance:none;-webkit-appearance:none;border:0;border-radius:9px;overflow:hidden;background:#ffffff30}
+#soundProgress::-webkit-progress-bar{background:transparent}
+#soundProgress::-webkit-progress-value{background:#8ef2e9;border-radius:9px}
+#soundProgress::-moz-progress-bar{background:#8ef2e9}
+#studio[data-state=error] .soundSignal{display:none}
+#studio[data-state=error] #soundStep{font-size:clamp(18px,2.2vw,22px);max-width:530px;color:#ffe1c1}
+#retryAudio{min-width:124px}
+@media(prefers-reduced-motion:no-preference){
+ .soundSignal i{animation:soundPulse .98s ease-in-out infinite alternate}
+ @keyframes soundPulse{from{transform:scaleY(.38);opacity:.66}to{transform:scaleY(1);opacity:1}}
+ #studio[data-state=ready] #soundStatus{animation:enterSection .18s ease-out}
 }
