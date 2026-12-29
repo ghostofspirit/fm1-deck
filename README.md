@@ -2,33 +2,33 @@
 
 **English** · [Русский](README.ru.md)
 
-Browse firmware, play online demos and identify an M-VAVE FM-1 over USB MIDI on Linux. Deck combines The Firmware Hub and FM1 Editor in a desktop app built with Rust and Tauri.
+FM-1 Deck is a Linux app for exploring and installing firmware on the M-VAVE FM-1. Back up your projects and settings, try a different release and restore a saved state when you want to switch back.
 
 **[Download the latest RPM or Flatpak for x86_64](https://github.com/ghostofspirit/fm1-deck/releases/latest)**
 
 > [!WARNING]
 > **Flash firmware and restore backups at your own risk.** A failed write can erase projects and presets or prevent your FM-1 from starting. Save your edits and back up your device first. Keep power and USB connected throughout the write.
 
-![Firmware catalog](docs/screenshots/en-catalog.png)
+## Device passport
 
-| FM-1 memory and Flash ID | Language and themes |
-| --- | --- |
-| [![FM-1 memory and Flash ID](docs/screenshots/en-chip.png)](docs/screenshots/en-chip.png) | [![Language and themes](docs/screenshots/en-settings.png)](docs/screenshots/en-settings.png) |
+[![FM-1 device passport in Lagoon with sample data](docs/screenshots/en-passport.png)](docs/screenshots/en-passport.png)
+
+**My FM-1** shows the connection, current firmware, Flash ID and activity log. Open diagnostics, create a backup or choose a saved state to restore from here.
+
+The screenshot shows sample data and the Lagoon finish. Amber, Iris and Graphite are also available. The swatches change only the illustration and its background. Deck remembers your choice on this computer.
+
+| Firmware catalog | FM-1 memory and Flash ID | Language and themes |
+| --- | --- | --- |
+| [![Firmware catalog](docs/screenshots/en-catalog.png)](docs/screenshots/en-catalog.png) | [![FM-1 memory and Flash ID](docs/screenshots/en-chip.png)](docs/screenshots/en-chip.png) | [![Language and themes](docs/screenshots/en-settings.png)](docs/screenshots/en-settings.png) |
 
 ## Features
 
-- Search two cached catalogs, save favorites, sort by installs or GitHub stars and try online demos and the emulator in a separate Deck window.
+- Search The Firmware Hub and FM1 Editor, save favorites, sort by installs or GitHub stars and try online demos and the emulator in a separate Deck window.
 - Read the Flash ID, save it in a synth profile and filter releases by hardware compatibility.
 - See available updates in the header and firmware card when Deck can identify the installed version. Refresh the catalog manually to check for new releases.
 - Install directly from The Firmware Hub or a local file. Choose factory V16, V15, V14 or V09 subject to flash chip compatibility.
 - Create and verify a backup automatically before installation, save one manually or restore firmware and data from a previous backup.
 - Follow the system locale or select English or Russian. Choose from 17 themes including Nord.
-
-## Device passport
-
-Open **My FM-1** to check the connection, firmware and Flash ID. Backups, diagnostics and the activity log are below the synth. Select a color swatch to change the illustration and its background. Deck remembers the choice on this computer.
-
-![FM-1 passport in Amber with sample data](docs/screenshots/en-passport.png)
 
 ## Return to a saved firmware state
 
@@ -110,7 +110,7 @@ Use **Backups → Create backup** before flashing. Save edits on the synth first
 
 **Hardware check with Felucca 1.8.6.** Deck 0.8.0 restored one modified sector for project A on an FM-1 with the stock bootloader and Flash ID 0x856014. After power cycling, A was empty again and the running version and tempo matched the backup. Switching versions and recovering a populated project from a snapshot remain untested on hardware.
 
-[Felucca retains its project slots in RAM across a soft restart](https://github.com/hugelton/Felucca/blob/v1.8.6/firmware/src/project.c#L3-L6). A project can remain visible after a verified write. Only after Deck confirms the write and the FM-1 is running again, power it off, unplug USB for 10 seconds, reconnect to the same port and power on. Leave the report open for an automatic check in Deck 0.8.1. You can also use **Backups → Backup contents → Compare via MIDI** at any time without restarting or writing. If a write error appears, keep power and USB connected.
+[Felucca retains its project slots in RAM across a soft restart](https://github.com/hugelton/Felucca/blob/v1.8.6/firmware/src/project.c#L3-L6). A project can remain visible after a verified write. Only after Deck confirms the write and the FM-1 is running again, power it off, unplug USB for 10 seconds, reconnect to the same port and power on. Leave the report open for an automatic check in Deck 0.8.1 or later. You can also use **Backups → Backup contents → Compare via MIDI** at any time without restarting or writing. If a write error appears, keep power and USB connected.
 
 ### Flatpak USB
 
