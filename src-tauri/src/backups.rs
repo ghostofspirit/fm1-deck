@@ -65,7 +65,7 @@ pub fn verify(path: &Path) -> Res<CopyInfo> {
     }
     let (chip, unit) =
         reader::parse(&format!("model FM-1\nflash {chip}\nunit id {uid}")).map_err(|_| INVALID)?;
-    let content = felucca::inspect(&data,j["firmware"].as_str().unwrap_or_default());
+    let content = felucca::inspect(&data, j["firmware"].as_str().unwrap_or_default());
     let display = serde_json::json!({"content":content,"file":path.file_name().unwrap().to_string_lossy(),"sha":hash,"unit":unit,"chip":chip,"firmware":j["firmware"],"saved":j["saved"]});
     Ok(CopyInfo {
         data,
@@ -94,22 +94,101 @@ pub fn selected(dir: &Path, request: &Value) -> Res<CopyInfo> {
     }
     Ok(info)
 }
+// A folder can also contain music exports. Report orphaned metadata only
+// when it has a backup name or identifies itself as an FM-1 snapshot.
+fn scan(dir: &Path) -> Res<Value> {
+    let mut rows = vec![];
+    if dir.try_exists().map_err(|_| ACCESS)? {
+        for entry in fs::read_dir(dir).map_err(|_| ACCESS)? {
+            let item = entry.map_err(|_| ACCESS)?;
+            let path = item.path();
+            let file = item.file_name().to_string_lossy().to_string();
+            let native = file.starts_with("fm1-");
+            let reason = match path.extension().and_then(|e| e.to_str()) {
+                Some("bin") => {
+                    let meta = path.with_extension("json");
+                    if !meta.exists() {
+                        if !native && fs::symlink_metadata(&path).map_or(true, |m| m.len() != SIZE)
+                        {
+                            continue;
+                        }
+                        "missingMeta"
+                    } else if let Ok(copy) = verify(&path) {
+                        rows.push(copy.display);
+                        continue;
+                    } else if !fs::symlink_metadata(&path)
+                        .is_ok_and(|m| m.is_file() && m.len() == SIZE)
+                    {
+                        "imageSize"
+                    } else {
+                        match regular(&meta, 16384)
+                            .ok()
+                            .and_then(|b| serde_json::from_slice::<Value>(&b).ok())
+                        {
+                            Some(j)
+                                if j["model"] == "FM-1"
+                                    && j["sha256"].is_string()
+                                    && regular(&path, SIZE).is_ok_and(|b| {
+                                        format!("{:x}", Sha256::digest(&b)) != j["sha256"]
+                                    }) =>
+                            {
+                                "copyHash"
+                            }
+                            _ => "copyMeta",
+                        }
+                    }
+                }
+                Some("json") if !path.with_extension("bin").exists() => {
+                    if !native
+                        && !regular(&path, 16384)
+                            .ok()
+                            .and_then(|b| serde_json::from_slice::<Value>(&b).ok())
+                            .is_some_and(|j| j["model"] == "FM-1" && j["sha256"].is_string())
+                    {
+                        continue;
+                    }
+                    "missingImage"
+                }
+                _ => continue,
+            };
+            rows.push(serde_json::json!({"file":file,"bad":true,"reason":reason}));
+        }
+    }
+    rows.sort_by(|a, b| {
+        b["saved"]
+            .as_str()
+            .cmp(&a["saved"].as_str())
+            .then_with(|| a["file"].as_str().cmp(&b["file"].as_str()))
+    });
+    Ok(serde_json::json!({"dir":dir,"rows":rows}))
+}
 #[tauri::command]
 pub async fn backups(app: tauri::AppHandle) -> Res<Value> {
     let dir = folder(&app)?;
-    tauri::async_runtime::spawn_blocking(move||{
- let mut rows=vec![];
- if dir.exists(){
- for item in fs::read_dir(&dir).map_err(|_|ACCESS)?.flatten(){
- let path=item.path();
- if path.extension().is_some_and(|s|s=="bin") && path.with_extension("json").exists(){
- rows.push(verify(&path).map(|c|c.display).unwrap_or_else(|_|serde_json::json!({"file":item.file_name().to_string_lossy(),"bad":true})));
- }
- }
- }
- rows.sort_by(|a,b|b["saved"].as_str().cmp(&a["saved"].as_str()));
- Ok(serde_json::json!({"dir":dir,"rows":rows}))
- }).await.map_err(|e|e.to_string())?
+    tauri::async_runtime::spawn_blocking(move || scan(&dir))
+        .await
+        .map_err(|e| e.to_string())?
+}
+#[test]
+fn report_incomplete_backups_and_skip_exports() {
+    let tmp = tempfile::tempdir().unwrap();
+    let dir = tmp.path();
+    for file in [
+        "fm1-lost.json",
+        "fm1-alone.bin",
+        "fm1-small.json",
+        "fm1-small.bin",
+        "Felucca-music-demo.json",
+        "other.bin",
+    ] {
+        fs::write(dir.join(file), b"{}").unwrap();
+    }
+    let report = scan(dir).unwrap();
+    let rows = report["rows"].as_array().unwrap();
+    assert_eq!(rows.len(), 3);
+    for why in ["missingImage", "missingMeta", "imageSize"] {
+        assert!(rows.iter().any(|r| r["bad"] == true && r["reason"] == why));
+    }
 }
 #[test]
 fn verify_pair() {
@@ -128,4 +207,5 @@ fn verify_pair() {
     assert!(selected(dir.path(), &req).is_err());
     fs::write(&p, vec![0u8; SIZE as usize]).unwrap();
     assert!(verify(&p).is_err());
+    assert_eq!(scan(dir.path()).unwrap()["rows"][0]["reason"], "copyHash");
 }

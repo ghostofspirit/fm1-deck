@@ -1,4 +1,4 @@
-// Download only on request. Store each release independently of the volatile catalog
+// Keep verified installations and explicitly requested downloads. Store each release independently of the volatile catalog
 // cache. A digest names a record, never an arbitrary path passed by a webview.
 use super::*;
 use std::io::Write;
@@ -30,6 +30,32 @@ fn write_file(dir: &Path, name: &str, bytes: &[u8]) -> Result<(), String> {
     tmp.persist(dir.join(name)).map_err(|_| ERROR)?;
     Ok(())
 }
+pub(super) fn retain_install(
+    app: &tauri::AppHandle,
+    f: &Value,
+    bytes: &[u8],
+) -> Result<Value, String> {
+    save_install(&folder(app)?, f, bytes)
+}
+
+fn save_install(dir: &Path, f: &Value, bytes: &[u8]) -> Result<Value, String> {
+    let mut release = f.clone();
+    if release["id"].is_null() {
+        release["id"] = "local-fwsc".into();
+    }
+    store(dir, &release, bytes)
+}
+
+fn verify_custom(f: &Value, bytes: &[u8]) -> Result<(), String> {
+    let digest = key(f["sha256"].as_str().ok_or(CORRUPT)?)?;
+    let mut checked = local::inspect(bytes, digest).ok_or(CORRUPT)?;
+    checked["id"] = "local-fwsc".into();
+    if checked != *f {
+        return Err(CORRUPT.into());
+    }
+    Ok(())
+}
+
 fn store(dir: &Path, f: &Value, bytes: &[u8]) -> Result<Value, String> {
     let digest = key(f["sha256"].as_str().ok_or(CORRUPT)?)?;
     check(bytes, f)?;
@@ -38,6 +64,8 @@ fn store(dir: &Path, f: &Value, bytes: &[u8]) -> Result<Value, String> {
         if *f != known {
             return Err(CORRUPT.into());
         }
+    } else if id == "local-fwsc" {
+        verify_custom(f, bytes)?;
     } else {
         package(f)?;
     }
@@ -68,11 +96,16 @@ fn load(dir: &Path, digest: &str) -> Result<(Value, Vec<u8>, bool), String> {
         return Err(CORRUPT.into());
     }
     let id = f["id"].as_str().ok_or(CORRUPT)?;
+    let bytes = read_bytes(&dir.join(format!("{digest}.fwsc")), 16000000)?;
+    check(&bytes, &f)?;
     let stock = if let Some((known, _)) = factory(id) {
         if f != known {
             return Err(CORRUPT.into());
         }
         true
+    } else if id == "local-fwsc" {
+        verify_custom(&f, &bytes)?;
+        false
     } else {
         package(&f)?;
         // A non-stock package may not impersonate a stock release.
@@ -81,8 +114,6 @@ fn load(dir: &Path, digest: &str) -> Result<(Value, Vec<u8>, bool), String> {
         }
         false
     };
-    let bytes = read_bytes(&dir.join(format!("{digest}.fwsc")), 16000000)?;
-    check(&bytes, &f)?;
     Ok((f, bytes, stock))
 }
 #[tauri::command]
@@ -142,7 +173,7 @@ pub async fn prepare_saved(app: tauri::AppHandle, digest: String) -> Result<Valu
             local_match(&catalog, f["id"].as_str().unwrap_or_default(), &digest).is_ok_and(|r| {
                 r["product"] == f["product"] && r["version"] == f["version"] && package(&r).is_ok()
             });
-        let custom = !stock && !same;
+        let custom = !stock && (!same || f["id"] == "local-fwsc");
         if custom && local::inspect(&bytes, &digest).is_none() {
             return Err("@deck:invalidLocal".into());
         }
@@ -179,6 +210,30 @@ fn rejects_paths_and_wrong_files() {
 }
 
 #[test]
+fn retain_unlisted_install_and_recheck_its_identity() {
+    let dir = tempfile::tempdir().unwrap();
+    let raw = local::test_package();
+    let digest = format!("{:x}", Sha256::digest(&raw));
+    let f = local::inspect(&raw, &digest).unwrap();
+    let saved = save_install(dir.path(), &f, &raw).unwrap();
+    assert_eq!(saved["id"], "local-fwsc");
+    assert_eq!(saved["stock"], false);
+    let (mut meta, bytes, stock) = load(dir.path(), &digest).unwrap();
+    assert!(!stock);
+    assert_eq!(bytes, raw);
+    assert_eq!(meta["product"], "FM-1_900");
+    meta["version"] = "999".into();
+    assert!(save_install(dir.path(), &meta, &bytes).is_err());
+    assert_eq!(load(dir.path(), &digest).unwrap().0["version"], "900");
+    fs::write(
+        dir.path().join(format!("{digest}.json")),
+        serde_json::to_vec(&meta).unwrap(),
+    )
+    .unwrap();
+    assert!(load(dir.path(), &digest).is_err());
+}
+
+#[test]
 fn round_trip_and_tamper() {
     let dir = tempfile::tempdir().unwrap();
     let mut raw = vec![0u8; 4096];
@@ -187,7 +242,7 @@ fn round_trip_and_tamper() {
     }
     let digest = format!("{:x}", Sha256::digest(&raw));
     let f = serde_json::json!({"id":"test","pkg":"fw/test.fwsc","devices":["m-vave-fm-1"],"product":"FM-1_918","chip":"new","beta":false,"size":4096,"sha256":digest});
-    store(dir.path(), &f, &raw).unwrap();
+    save_install(dir.path(), &f, &raw).unwrap();
     let (meta, bytes, stock) = load(dir.path(), &digest).unwrap();
     assert_eq!(meta, f);
     assert_eq!(bytes, raw);

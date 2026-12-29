@@ -12,6 +12,7 @@ function saveCollections(){
 }
 function showCollections(f=null){
  modal(t('collections'),'<p id="collectionHelp"></p><form class="line" id="newCollection"><input maxlength="50" required id="collectionName"><button class="on">'+t('createCollection')+'</button></form><div id="shelves"></div>');
+ shelfTabs(f);
  el('collectionHelp').textContent=f?t('chooseCollection')+' · '+f.name:t('collectionAbout');
  const name=el('collectionName');
  name.placeholder=t('collectionName');
@@ -77,7 +78,12 @@ function showComparison(){
  const rows=[...compareSet.values()];
  modal(t('compare'),'<p>'+t(rows.length<2?'compareHelp':'compareInfo')+'</p><div id="comparison"></div>');
  const box=el('comparison');
+ const actions=document.createElement('div');actions.className='line compareActions';box.before(actions);
+ if(rows.length<3)instrumentButton(actions,t('addInstrument'),()=>chooseInstrument(true),!rows.length);
+ const active=playableRows(rows);
+ if(active.length)instrumentButton(actions,t('shop'),()=>openStudio(active[0],active));
  if(!rows.length)return;
+ comparisonPlayer(rows,box);
  const table=document.createElement('table');
  const heading=document.createElement('tr');heading.append(document.createElement('th'));
  for(const f of rows){
@@ -107,6 +113,7 @@ function showComparison(){
 function detailTools(f){
  const row=el('detailTools'),source=f.editorOnly?f:hubRecord(f)||f;
  instrumentButton(row,t('collections'),()=>showCollections(f));
+ el('notice').after(notePanel(f));
  const compare=instrumentButton(row,'',()=>compareAction(f,compare));styleCompare(f,compare);
  if(source.editor)row.insertAdjacentHTML('beforeend',link(source.editor,t('editorLink')));
  if(source.video)row.insertAdjacentHTML('beforeend',link(source.video,t('watchDemo')));

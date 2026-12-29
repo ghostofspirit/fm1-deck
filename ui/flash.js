@@ -17,7 +17,7 @@ function enterView(node){
  }
 }
 function modal(title,content){
- endSound();
+ dialog.onkeydown=null;endSound();
  if(el("file"))document.body.append(el("file"));
  dialog.innerHTML='<div class="line"><strong>'+esc(title)+'</strong><button id="close">'+t('close')+'</button></div>'+content;
  if(!dialog.open)dialog.showModal();
@@ -27,7 +27,7 @@ function modal(title,content){
  covers(dialog);
 }
 dialog.addEventListener('close',()=>{
- if(!dialog.open){endSound();if(el("file"))document.body.append(el("file"));flow++;preparing=false;dialog.replaceChildren();
+ if(!dialog.open){dialog.onkeydown=null;endSound();if(el("file"))document.body.append(el("file"));flow++;preparing=false;dialog.replaceChildren();
   // Returning from profiles, backups or an operation may change the device and history.
   if(el('devicePage').open)showInstrument();
  }
@@ -143,6 +143,11 @@ async function prepareFlash(f,file=null,offline=false,skipState=false){
     '<p>'+t('risk')+(job.stock?' '+t('bootNotice'):'')+'</p>'+
     (job.product==='FM-1_009'&&!directChip?'<p>'+t('chipUnknown')+'</p><label>'+t('flashLabel')+'<input id="flashId" autocomplete="off" spellcheck="false" maxlength="8"></label>':'')+
     (job.legacy?'<label class="legacy"><input id="legacy" type="checkbox"> '+t('chipConfirm')+'</label>':'')+'<label id="wordPrompt" hidden>'+t('prompt')+'<input id="confirm" autocomplete="off" spellcheck="false"></label><button disabled id="write">'+t('write')+'</button>';
+  if(f?.id==='jiant'&&job.before!==job.product&&!factoryReleases.some(v=>v.product===job.before)){
+   const tip=document.createElement('p');tip.className='authorAdvice';tip.textContent=t('jiantAdvice')+' ';
+   tip.insertAdjacentHTML('beforeend',link('https://juanjiant-bit.github.io/JIANT/',t('shopDocs')));
+   approval.prepend(tip);
+  }
   const input=el('confirm'),write=el('write');
   const copies=document.createElement('button');
   copies.textContent=t('backupFolder');
@@ -209,10 +214,10 @@ async function writeFlash(job,confirmation,approval){
  el('close').disabled=true;
  progressStep(autoBackup?2:3,t(autoBackup?'autoCopy':'recheck'));
  try{
-  const {id,saved}=await call('install',{ticket:job.ticket,confirmation,legacyConfirmed,flashId,customConfirmed,autoBackup,progress});
+  const {id,saved,kept}=await call('install',{ticket:job.ticket,confirmation,legacyConfirmed,flashId,customConfirmed,autoBackup,progress});
   recordAction('installed',saved?.firmware||job.from,job.to,saved,unitKey);
   progressStep(5,t('completed')+id+'.');
-  approval.textContent=copy;
+  approval.textContent=[copy,t(kept?'keepSuccess':'keepFailure')].filter(Boolean).join(' · ');
  }catch(err){
   if(started)recordAction('incomplete',job.from,job.to,null,unitKey);
   el('notice').textContent=(started?t('unconfirmed'):'')+translateMessage(err);

@@ -24,7 +24,7 @@ function feature(){
 function render(){
  if(session?.button)endSound();
  const q=el('query').value.trim().toLowerCase(),k=el('kind').value;
- list=data.filter(f=>(!k||[].concat(f.kind).includes(k))&&(!el('demo').classList.contains('on')||f.play||studioEligible(f))&&(!el('fav').classList.contains('on')||favs.has(f.id))&&[f.name,f.author,f.what,f.product,genre(f)].join(' ').toLowerCase().includes(q));
+ list=data.filter(f=>(!k||[].concat(f.kind).includes(k))&&(!el('demo').classList.contains('on')||f.play||studioEligible(f))&&(!el('fav').classList.contains('on')||favs.has(f.id))&&[f.name,f.author,f.what,f.product,genre(f),personalNotes.get(f.id)?.text||""].join(' ').toLowerCase().includes(q));
  if(el('sort').selectedIndex===1)list.sort((a,b)=>String(b.date||'').localeCompare(a.date||''));
  if(el('sort').selectedIndex===3)list.sort((a,b)=>String(b.added||b.date||'').localeCompare(a.added||a.date||''));
  if(el('sort').selectedIndex===2)list.sort((a,b)=>(b.stars??-1)-(a.stars??-1));
@@ -79,6 +79,16 @@ async function load(next,refresh=false,onProgress){
    const c=JSON.parse(await call('catalog',{refresh,progress}));
    const rows=c.firmwares.filter(f=>f.devices?.includes('m-vave-fm-1'));
    if(!rows.length)throw Error(t('emptyCatalog'));
+   if(refresh&&hub.length){
+    lastChanges={when:c.updated,items:catalogDiff(hub,rows)};
+    saveShelf('news',lastChanges);
+    for(const id of compareSet.keys()){
+     const updated=rows.find(f=>f.id===id);
+     if(updated)compareSet.set(id,updated);
+     else compareSet.delete(id);
+    }
+    paintCompare();
+   }
    hub=rows;hubStamp=c.updated;
   }else if(!editorRows.length||refresh){
    editorRows=parseEditor(await call('editor',{refresh}));
@@ -92,12 +102,14 @@ async function load(next,refresh=false,onProgress){
   stamp=source==='hub'?hubStamp:'FM1 Editor';
   for(const b of document.querySelectorAll('[data-source]'))b.setAttribute('aria-pressed',String(b.dataset.source===source));
   slide=0;feature();render();showDevice();
-  note.textContent=refresh?t('updated'):'';
+  newsLink();
+  note.textContent=refresh?t(next==='hub'&&!lastChanges?.items?.length?'hubSame':'updated'):'';
   return true;
  }catch(e){note.textContent=translateMessage(e);return false}
  finally{loading=false;controls.forEach(b=>b.disabled=false)}
 }
 for(const b of document.querySelectorAll('[data-source]'))b.onclick=()=>load(b.dataset.source);
+el('news').onclick=()=>showNews();
 el('refresh').onclick=()=>load(source,true);
 
 function staleRelease(err){
@@ -185,7 +197,8 @@ async function scan(force=false){
  finally{
   scanning=false;
   if(changed&&dialog.open){
-   if(el('restoreReport'))el('restoreReport').dispatchEvent(new Event('connectionchange'));
+   if(el('audit'))el('audit').dispatchEvent(new Event('connectionchange'));
+   else if(el('restoreReport'))el('restoreReport').dispatchEvent(new Event('connectionchange'));
    else if(el('profilePanel'))chipPanel();
    else if(el('playWait'))guideNext();
   }else if(changed&&el('devicePage').open)showInstrument();

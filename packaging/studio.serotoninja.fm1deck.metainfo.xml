@@ -8,13 +8,11 @@
   <project_license>GPL-3.0-only</project_license>
   <developer id="io.github.ghostofspirit"><name>ghostofspirit</name></developer>
   <description>
-    <p>Browse The Firmware Hub and FM1 Editor, save favorites and open online demos.
-    The app can identify a connected synthesizer over MIDI and verify local firmware files.
-    Experimental firmware installation requires confirmation.</p>
-    <p xml:lang="ru">Просматривайте каталоги The Firmware Hub и FM1 Editor, сохраняйте избранное и открывайте онлайн-демо. Приложение определяет синтезатор по MIDI и проверяет локальные файлы. Экспериментальная установка требует подтверждения.</p>
+    <p>Browse The Firmware Hub and FM1 Editor. Play supported firmware on the virtual FM-1, compare sounds and save performances as WAV files. Back up your instrument and check saved copies before installing firmware. Writing to the synth requires confirmation.</p>
+    <p xml:lang="ru">Выбирайте прошивки на The Firmware Hub и FM1 Editor. Играйте на виртуальном FM-1, сравнивайте звучание и сохраняйте записи в WAV. Перед установкой создайте и проверьте резервную копию. Запись на синт требует подтверждения.</p>
   </description>
   <launchable type="desktop-id">studio.serotoninja.fm1deck.desktop</launchable>
   <url type="homepage">https://github.com/ghostofspirit/fm1-deck</url>
   <url type="bugtracker">https://github.com/ghostofspirit/fm1-deck/issues</url>
-  <releases><release version="0.9.2" date="2026-12-29"/><release version="0.9.1" date="2026-12-29"/><release version="0.9.0" date="2026-12-29"/><release version="0.8.2" date="2026-12-29"/><release version="0.8.1" date="2026-12-29"/><release version="0.8.0" date="2026-12-29"/><release version="0.7.1" date="2026-12-23"/></releases>
+  <releases><release version="1.0.0" date="2026-12-29"/><release version="0.9.2" date="2026-12-29"/><release version="0.9.1" date="2026-12-29"/><release version="0.9.0" date="2026-12-29"/><release version="0.8.2" date="2026-12-29"/><release version="0.8.1" date="2026-12-29"/><release version="0.8.0" date="2026-12-29"/><release version="0.7.1" date="2026-12-23"/></releases>
 </component>

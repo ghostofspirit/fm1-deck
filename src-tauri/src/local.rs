@@ -81,9 +81,8 @@ pub fn inspect(raw: &[u8], digest: &str) -> Option<Value> {
     flash.then(||serde_json::json!({"product":id,"name":"FM-1","version":v,"sha256":digest,"size":raw.len()}))
 }
 
-#[test]
-fn validate_local() {
-    assert_eq!(crc(b"123456789"), 0x31c3);
+#[cfg(test)]
+pub(super) fn test_package() -> Vec<u8> {
     let mut img = vec![0u8; 144 + 0x5000];
     let mut row = [0u8; 80];
     row[8] = 144;
@@ -103,6 +102,13 @@ fn validate_local() {
         raw.push(b"FM-1_900".get(i).map_or(125, |b| b + i as u8 + 1));
     }
     raw.extend(&img[940..]);
+    raw
+}
+
+#[test]
+fn validate_local() {
+    assert_eq!(crc(b"123456789"), 0x31c3);
+    let mut raw = test_package();
     assert_eq!(inspect(&raw, "test").unwrap()["product"], "FM-1_900");
     let marker = 5 * 48 + 47;
     raw[marker] = b'0' + 6;

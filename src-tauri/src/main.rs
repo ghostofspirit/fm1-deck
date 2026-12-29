@@ -14,6 +14,7 @@ mod portal;
 mod reader;
 mod studio;
 mod updater;
+mod wave;
 // Read-only M-BOOT INFO, see THIRD_PARTY.md. Never switch modes to obtain it.
 fn jedec(packet: &[u8]) -> Option<(u32, String)> {
     let d = unpack(packet)?;
@@ -455,6 +456,9 @@ fn main() {
     let commands: Box<dyn Fn(tauri::ipc::Invoke<tauri::Wry>) -> bool + Send + Sync> =
         Box::new(tauri::generate_handler![
             system_language,
+            wave::wav_activity,
+            wave::wav_chunk,
+            wave::recordings_folder,
             studio::midi_inputs,
             studio::studio_input,
             studio::studio_engine,
@@ -486,8 +490,8 @@ fn main() {
         ]);
     tauri::Builder::default()
         .on_window_event(|w, e| {
-            if w.label() == "main" && (portal::writing() || reader::busy()) {
-                if let tauri::WindowEvent::CloseRequested { api, .. } = e {
+            if let tauri::WindowEvent::CloseRequested { api, .. } = e {
+                if w.label() == "main" && (portal::writing() || reader::busy() || wave::closing(w)) {
                     api.prevent_close()
                 }
             }

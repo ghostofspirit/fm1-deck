@@ -24,7 +24,7 @@ function backupRow(row,ready){
  const mismatch=!!(unitKey&&row.unit!==unitKey||directChip&&row.chip!==directChip);
  const head=document.createElement('div');
  head.className='line';
- head.innerHTML='<div><strong>'+esc(row.bad?row.file:row.firmware||row.file)+'</strong><small>'+esc(row.bad?t('badBackup'):savedAt(row)+' · '+row.chip)+'</small></div>';
+ head.innerHTML='<div><strong>'+esc(row.bad?row.file:row.firmware||row.file)+'</strong><small>'+esc(row.bad?t(row.reason||'badBackup'):savedAt(row)+' · '+row.chip)+'</small></div>';
  item.append(head);
  if(row.bad)return item;
  const details=document.createElement('details');
@@ -52,6 +52,7 @@ async function showBackups(){
   const ready=!!socketKey&&connectedId?.startsWith('FM-1_');
   box.innerHTML='<div class="line"><button class="on" id="makeCopy">'+t('backupCreate')+'</button><button id="folder">'+t('backupFolder')+'</button></div><p class="digest">'+esc(dir)+'</p>'+
    (ready?'':'<p>'+t('normalMode')+'</p>')+(rows.length?'':'<p>'+t('backupEmpty')+'</p>');
+  instrumentButton(el('folder').parentElement,t('reviewAll'),checkCopies).id='checkCopies';
   el('makeCopy').disabled=!ready;
   el('makeCopy').onclick=()=>readerDialog('backup',null,dir);
   el('folder').onclick=async()=>{

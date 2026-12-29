@@ -7,6 +7,7 @@ use std::sync::{
 };
 use std::time::Instant;
 struct Prepared {
+    release: Value,
     needs_word: bool,
     custom: bool,
     ticket: u64,
@@ -302,6 +303,7 @@ fn stage(f: Value, bytes: Vec<u8>, stock: bool, custom: bool) -> Result<Value, S
     summary["before"] = before.clone().into();
     summary["ticket"] = ticket.into();
     *READY.lock().unwrap() = Some(Prepared {
+        release: f,
         needs_word,
         custom,
         ticket,
@@ -424,7 +426,8 @@ pub async fn install(
             } else {
                 job.before.clone()
             };
-            let (report, back) = reader::session(app, true, None, socket, short, false, &progress)?;
+            let (report, back) =
+                reader::session(app.clone(), true, None, socket, short, false, &progress)?;
             check_return(&report, &job.before, &job.product)?;
             job.port = back;
             saved = report["saved"].clone();
@@ -437,7 +440,10 @@ pub async fn install(
         transfer::install(&job.port, &job.before, &job.product, &job.bytes, |s| {
             let _ = progress.send(s);
         })?;
-        Ok(serde_json::json!({"id":job.product,"saved":saved}))
+        // Cache only the exact bytes that passed the completed transfer. Disk
+        // errors here must never turn a successful write into a retry prompt.
+        let kept = library::retain_install(&app, &job.release, &job.bytes).is_ok();
+        Ok(serde_json::json!({"id":job.product,"saved":saved,"kept":kept}))
     })
     .await
     .map_err(|e| e.to_string())?

@@ -3,7 +3,7 @@
 %global __brp_strip %{nil}
 %global debug_package %{nil}
 Name: fm1-deck
-Version: 0.9.2
+Version: 1.0.0
 Release: 1%{?dist}
 Summary: Firmware catalog and MIDI identification for the M-VAVE FM-1
 License: GPL-3.0-only AND CC-BY-4.0 AND MIT
@@ -34,6 +34,9 @@ cp -a bin share lib libexec %{buildroot}%{_prefix}/
 %doc %{_datadir}/doc/fm1-deck
 
 %changelog
+* Tue Dec 29 2026 ghostofspirit <91846874+ghostofspirit@users.noreply.github.com> - 1.0.0-1
+- Music store, recording, comparison, personal collections and backup verification.
+
 * Tue Dec 29 2026 ghostofspirit <91846874+ghostofspirit@users.noreply.github.com> - 0.9.2-1
 - Show one-note preview progress on cards, recover stalled Hub downloads and handle replaced releases.
 

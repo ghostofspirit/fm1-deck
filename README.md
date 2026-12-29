@@ -32,13 +32,27 @@ The screenshot shows sample data and the Lagoon finish. Amber, Iris and Graphite
 
 ## Listen before installing
 
-Use **Listen** on a supported card to play a single note. The card shows download progress, startup and playback. Deck retries once if the first note is silent. Select **Stop** to cancel the preview. Choose **Play** to open the instrument. If one note is silent, try PLAY and the panel controls. You can also open a local .fwsc in **Virtual FM-1**.
+Choose **Listen** on a supported card for a short preview. Deck plays notes for synths, a rhythm for drum machines or tries the sequencer for grooveboxes. If there is no sound, Deck tries once more, switching to keys for a silent sequencer. Select **Stop** to cancel.
+
+Open **Compare → Pick instruments**. Choose A, B or C, or use **Play in order**. All instruments get the same key presses. Switch between Notes and Rhythm to change the phrase. Results depend on the starting sound, key layout and firmware settings.
+
+### Music store
+
+Choose **Virtual FM-1** or **Play** on a card. Search for instruments, browse favorites, recent plays or your comparison selection, or open a local `.fwsc`. Switch instruments within the selection with ← →. Deck retains the monitor volume and selected MIDI input between instruments. Use the heart to save a favorite.
+
+Turn on **Control guide** and hover a control or focus it with Tab. Some controls have specific hints for [Felucca 1.8.x](https://github.com/hugelton/Felucca/wiki/Controls), [JIANT FM 10.x](https://juanjiant-bit.github.io/JIANT/), [SLOOP 2.x](https://github.com/isod89/sloop-fm1) and [Skiff 2.x](https://github.com/illuminus5/skiff). Other controls show basic panel labels.
 
 The panel shows download progress and synth startup. When **Ready to play** appears, use the keys. If startup fails, choose **Try again** or select another firmware.
 
 [![Felucca running in the virtual FM-1](docs/screenshots/en-studio.png)](docs/screenshots/en-studio.png)
 
+[Instrument picker](docs/screenshots/en-shop.png) · [Compare by ear](docs/screenshots/en-compare.png)
+
 Play with the mouse, use A S D F and Z/X for octaves, or select a MIDI input. The virtual instrument never sends commands to your synth. Closing it clears virtual memory and disconnects the input. Emulation support varies and the result can sound or behave differently on hardware.
+
+Choose **Record WAV**, then **Save WAV** to finish. Switching instruments or closing the panel also finishes the take. A take lasts up to six hours. Wait for the saved message before quitting the app.
+
+Forgot to record? **Last 30 s** saves the current instrument’s last 30 seconds or the available audio since startup. Switching instruments clears this buffer. Files go to **Downloads → FM1-Recordings** as stereo 16-bit PCM at 44.1 kHz directly from the emulator. The volume slider only affects monitoring. Deck does not record your microphone or other apps.
 
 First use from the catalog requires a connection. Deck checks model, size and SHA-256, caching up to 12 recent preview packages. Save a version to **Offline** to keep it available.
 
@@ -75,6 +89,9 @@ The Felucca editor's archive reader accepted the exported files. Import through 
 
 ### Library and discovery
 
+- **Collections** includes your last 30 instruments and personal notes. Search the catalog by note text. History and notes stay on this computer.
+- After refreshing Firmware Hub, open **What changed** for new and removed instruments, version changes and files replaced under the same version. Favorites appear first within each group.
+- After a successful installation, Deck automatically keeps the package in **Offline**, including installations from local files. If saving the package fails, there is no need to flash again.
 - Choose **Save for offline use** on a card or ↓ for factory versions. **Offline** stores installers without personal projects. Each preparation checks size, model and SHA-256 again. Releases outside the current catalog require additional checks. Confirm removal twice to delete a local installer.
 - Compare up to three cards for polyphony, tracks, sequencer and effects. Deck extracts explicit details from the descriptions and checks [Felucca 1.8.6 source](https://github.com/hugelton/Felucca/tree/v1.8.6/firmware/src) for that version. A dash means information is missing. Create collections, sort by date or follow available links.
 - **Release notes** reads the selected GitHub release on demand and caches the result. **Settings → Check for Deck updates** checks GitHub when requested. Enable **Update Deck automatically** to check GitHub daily while the app runs. Deck verifies release asset size and SHA-256. User installations with the ~/.local/opt/fm1-deck/current symlink and rpm2cpio and cpio update on next launch. For RPM and Flatpak, open the prepared package and confirm in your system installer. Catalog refresh and synth firmware updates stay manual.
@@ -88,14 +105,14 @@ Choose one package. The packages are unsigned. Download SHA256SUMS alongside you
 ### Fedora 45 · RPM
 
 ```sh
-sudo dnf install ./fm1-deck-0.9.2-1.fc45.x86_64.rpm
+sudo dnf install ./fm1-deck-1.0.0-1.fc45.x86_64.rpm
 fm1-deck
 ```
 
 ### Flatpak · GNOME Platform 51
 
 ```sh
-flatpak install --user ./fm1-deck-0.9.2-x86_64.flatpak
+flatpak install --user ./fm1-deck-1.0.0-x86_64.flatpak
 flatpak run studio.serotoninja.fm1deck
 ```
 
@@ -130,6 +147,8 @@ Deck compares the exact running version against the local catalog. Felucca expos
 
 ### Backups and restore
 
+**Backups → Check all backups** checks file pairs, image sizes, metadata and SHA-256 in the selected folder. The report distinguishes file integrity from a device match. A match with a saved profile is provisional. The check does not restart or write to the instrument.
+
 Use **Backups → Create backup** before flashing. Save edits on the synth first. This operation restarts it. The default destination is FM1-Backups in Downloads. You can choose a different folder. Keep the 1 MiB .bin and matching .json together and private. They contain projects, settings and a unit identifier.
 
 **Review and restore** previews the selected copy. After typing RESTORE and clicking the write button, Deck backs up current memory, checks chip and unit ID and restores firmware and data while preserving the installed bootloader. SHA-256 checks file integrity. Use only your own trusted backups.
@@ -140,7 +159,7 @@ Use **Backups → Create backup** before flashing. Save edits on the synth first
 
 ### Flatpak USB
 
-Requires Flatpak 1.15.11 or newer. The bundle requests --device=usb and the xdg-download/FM1-Backups folder. The USB permission covers USB devices accessible to the user. Deck selects loader 4c4a:8057 on the original synth port. If no M-Flasher rule is installed, add the [udev rule](packaging/70-fm1-deck.rules) on the host and reconnect USB.
+Requires Flatpak 1.15.11 or newer. The bundle requests --device=usb and the xdg-download/FM1-Backups and xdg-download/FM1-Recordings folders. The USB permission covers USB devices accessible to the user. Deck selects loader 4c4a:8057 on the original synth port. If no M-Flasher rule is installed, add the [udev rule](packaging/70-fm1-deck.rules) on the host and reconnect USB.
 
 ```bash
 sudo install -m644 packaging/70-fm1-deck.rules /etc/udev/rules.d/

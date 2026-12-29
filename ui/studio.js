@@ -38,10 +38,10 @@ async function previewBytes(f,s){
  soundCache.set(r.sha256,bytes);
  return bytes;
 }
-async function startSound(f,ui,button){
+async function startSound(f,ui,button,preview,mode){
  endSound();
  const s=session={id:String(performance.now()),button,pending:0,peak:0,time:0};
- if(button)s.preview=cardPreview(button,f);
+ if(button){s.preview=preview||cardPreview(button,f);s.run=testRun(mode||testMode(f))}
  const stage=(name,label,shortLabel)=>{
   if(session!==s)return;
   s.stage=name;
@@ -66,7 +66,9 @@ async function startSound(f,ui,button){
     ui.retry.onclick=()=>refreshCard(f);
    }
   }
+  const next=s.preview?.next;
   endSound(s);
+  if(next)next();
  }
  try{
   stage('audio',t('audioOpening'),'listenAudio');
@@ -100,23 +102,14 @@ async function startSound(f,ui,button){
    if(data.error)return fail(data.error);
    if(data.ready){s.timer=setInterval(pump,9);pump();return}
    s.pending--;
-   if(!s.playing&&data.ms>900){
+   if(!s.playing&&data.ms>(mode||f.id==='jiant'?2700:900)){
     clearTimeout(s.timeout);s.playing=true;
-    if(button){s.noteAt=data.ms;s.send({key:21,on:true})}
-    else{ui.bind(s);stage('ready',t('soundReady'))}
+    if(button){s.peak=0;s.run.base=data.ms}
+    else{ui.bind(s);stage('ready',t('soundReady'));rememberPlay(f)}
    }
    if(button&&s.playing){
-    const elapsed=data.ms-s.noteAt;
-    if(elapsed>900&&!s.released){s.released=true;s.send({key:21,on:false})}
-    // Some instruments (e.g. JIANT FM) still ignore keys during their boot screen.
-    // Retry once only after the first key was released and both channels stayed silent.
-    if(elapsed>1800){
-     if(s.heard||s.retried){
-      if(!s.heard)s.preview.problem(t('pressPlay'));
-      endSound(s);return;
-     }
-     s.retried=true;s.released=false;s.noteAt=data.ms;s.send({key:21,on:true});
-    }
+    testTick(s,data.ms);
+    if(session!==s)return;
    }
    const buffer=ctx.createBuffer(2,1024,44100);
    buffer.copyToChannel(data.left,0);buffer.copyToChannel(data.right,1);
@@ -125,7 +118,7 @@ async function startSound(f,ui,button){
    src.start(s.time);s.time+=buffer.duration;
    for(let i=0;i<data.left.length;i++)s.peak=Math.max(s.peak,Math.abs(data.left[i]),Math.abs(data.right[i]));
    if(button&&s.playing&&!s.heard&&s.peak>0.0005){
-    s.heard=true;stage('note',t('oneNote'),'listenNote');
+    s.heard=true;stage('note',t(s.run.mode),s.run.mode);rememberPlay(f);
    }
    if(ui)ui.paint(data);
    pump();
@@ -137,7 +130,7 @@ async function startSound(f,ui,button){
 function cardPreview(button,f){
  const article=button.closest('article');
  const state=article.querySelector('.listenState');
- const name=button.getAttribute('aria-label');
+ const name=button.getAttribute('aria-label'),title=button.title;
  article.querySelector('.listenProblem')?.remove();
  button.setAttribute('aria-pressed','true');
  button.textContent=t('stopSound');
@@ -168,7 +161,7 @@ function cardPreview(button,f){
   reset(){
    delete button.dataset.stage;
    button.textContent=t('hear');
-   button.title=t('oneNote');
+   button.title=title;
    button.setAttribute('aria-label',name);
    button.setAttribute('aria-pressed','false');
    state.textContent='';state.title='';
@@ -183,34 +176,12 @@ function listenButton(a,f){
  state.setAttribute('role','status');state.setAttribute('aria-atomic','true');
  a.querySelector('.stats').append(state);
  const b=document.createElement('button');b.className='listen';b.textContent=t('hear');
- b.title=t('oneNote');b.setAttribute('aria-label',t('hear')+' · '+f.name);b.setAttribute('aria-pressed','false');
+ b.title=t('testHelp')+' · '+t(testMode(f));b.setAttribute('aria-label',t('hear')+' · '+f.name);b.setAttribute('aria-pressed','false');
  b.onclick=()=>session?.button===b?endSound():startSound(f,null,b);
  play.before(b);
 }
-function chooseInstrument(){
- modal(t('emulator'),'<p>'+t('virtualHelp')+'</p><div class="line"><input type="search" id="soundFind"><button id="openVirtual">'+t('openVirtual')+'</button><input id="virtualFile" type="file" accept=".fwsc" hidden></div><p id="fileStatus" role="status"></p><div id="tryList"></div>');
- const box=el('tryList'),search=el('soundFind'),file=el('virtualFile');
- search.placeholder=t('search');search.setAttribute('aria-label',t('search'));
- el('openVirtual').onclick=()=>file.click();
- file.onchange=async()=>{
-  const item=file.files?.[0];if(!item)return;
-  if(!/\.fwsc$/i.test(item.name)||item.size<960||item.size>16000000){el('fileStatus').textContent=t('noEmulation');return}
-  const bytes=new Uint8Array(await item.arrayBuffer());
-  if(file.isConnected)openStudio({name:item.name,bytes});
- };
- search.oninput=()=>{
-  const q=search.value.trim().toLowerCase();
-  const options=hub.filter(f=>studioEligible(f)&&f.name.toLowerCase().includes(q));
-  box.textContent=options.length?'':t('empty');
-  for(const f of options.slice(0,40)){
-   const tile=instrumentButton(box,'',()=>openStudio(f));
-   tile.innerHTML=pic(f)+'<div>'+esc(f.name)+'<small>'+esc(f.version)+' · '+esc(genre(f))+'</small></div>';
-  }
-  covers(box);
- };
- search.oninput();search.focus();
-}
-function openStudio(f){
+function openStudio(f,selection){
+ const queue=shopList(f,selection);
  const keys='FX SEL ENV LFO EDIT GLO HOME SAVE ARP SEQ PLAY REC'.split(' ');
  const pad=(id,label,style='')=>'<button type="button" class="pad" data-note="'+id+'" '+style+' aria-label="'+esc(label||'Key '+id)+'">'+esc(label)+'</button>';
  const piano=(ids,black)=>ids.map((n,i)=>{
@@ -220,10 +191,9 @@ function openStudio(f){
   return pad(id,key,'data-column="'+col+'"');
  }).join('');
  const knob=(id,name)=>'<label>'+name+'<input type="range" min="-60" max="60" value="0" data-encoder="'+id+'"></label>';
- modal(t('emulator'),`<div id="studio">
-  <div class="playhead line"><div><div class="soundTitle"><h2>${esc(f.name)} <small>${esc(f.version)}</small></h2><span id="soundStatus" role="status"></span></div><span class="virtualHint">${t('virtualOnly')}</span></div>
-   <label>${t('level')}<input id="soundLevel" type="range" min="0" max="75" value="24"></label>
-   <button id="chooseSound">${t('another')}</button></div>
+ modal(t('shop'),`<div id="studio">
+  ${headMarkup(f,queue)}
+  ${recMarkup()}
   <div class="studioStage">
    <div id="soundLoad">
     <div class="soundSignal" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
@@ -244,12 +214,21 @@ function openStudio(f){
    <div class="piano">${piano([0,2,4,6,7,9,11,12,14,16,18,19,21,23,24,26],false)}</div>
   </div>
   </div>
-  <div class="soundBottom line"><span>${t('keysHint')}</span>
-  <label>MIDI <select id="keyboard"><option value="">${t('midiOff')}</option></select></label></div>
+  <div class="soundBottom line"><span>${t('shopKeys')}</span>
+   <button id="guide">${t('shopPanel')}</button>
+   <label>MIDI <select id="keyboard"><option value="">${t('midiOff')}</option></select></label></div>
+  <div class="guideLine" hidden><div id="controlHint"></div><div id="manual"></div></div>
   <div id="midiHint" role="status"></div>
-  <small>${t('volatile')} · fm1-emu © Joakim Eriksson</small>
-  ${f.play?link(f.play,t('webDemo')):''}</div>`);
+  <div id="studioTools"></div>
+  <div class="shopFoot">${t('shopLimit')} · fm1-emu © Joakim Eriksson ${f.play?link(f.play,t('webDemo')):''}</div></div>`);
  const box=el('studio'),inputs=el('keyboard');
+ const source=f.savedOffline?hub.find(item=>item.sha256===f.sha256)||f:f;
+ box.tabIndex=-1;box.focus({preventScroll:true});
+ const tape=recorder(f,box);
+ const subtitle=document.createElement('small');subtitle.className='shopSub';
+ subtitle.textContent=queue.length>1?t('shopMove'):t('shopVirtual');
+ el('close').before(subtitle);
+ bindShop(f,queue,box,source);
  box.querySelector('.virtualBody').dataset.finish=passportFinish();
  for(const key of box.querySelectorAll('[data-column]'))key.style.gridColumn=key.dataset.column+' / span 2';
  const cv=el('lcd').getContext('2d'),img=cv.createImageData(240,240);
@@ -280,7 +259,9 @@ function openStudio(f){
    meter.value=pct;
    meter.nextElementSibling.textContent=pct+'%';
   },
-  paint({lcd,leds:values}){
+  paint(data){
+   tape.feed(data);
+   const {lcd,leds:values}=data;
    if(lcd){
     const rgba=img.data;
     let j=0;
@@ -293,6 +274,7 @@ function openStudio(f){
    if(values)pads.forEach((pad,i)=>pad.classList.toggle('glow',values[leds[i]]>.025));
   },
   bind(s){
+   tape.ready();
    const held=new Map();
    const note=(src,id)=>{
     const old=held.get(src);if(id===old)return;
@@ -306,16 +288,16 @@ function openStudio(f){
     }
    };
    const down=e=>{
-    if(e.altKey||e.ctrlKey||e.metaKey||e.target.closest('select, input'))return;
+    if(e.altKey||e.ctrlKey||e.metaKey||e.target.closest('select, input, textarea, [contenteditable]'))return;
     const i=physicalKeys.indexOf(e.code);
     const id=i>=0?21+i:matrix[e.code];
-    if(id==null||e.code==='Space'&&e.target.closest('button'))return;
+    if(id==null||e.code==='Space'&&e.target.closest('button,summary'))return;
     e.preventDefault();if(!e.repeat)note(e.code,id);
    };
    const up=e=>note(e.code);
    const release=()=>{for(const key of held.keys())note(key)};
    window.addEventListener('keydown',down);window.addEventListener('keyup',up);window.addEventListener('blur',release);
-   s.cleanup=()=>{release();window.removeEventListener('keydown',down);window.removeEventListener('keyup',up);window.removeEventListener('blur',release)};
+   s.cleanup=()=>{tape.close();release();window.removeEventListener('keydown',down);window.removeEventListener('keyup',up);window.removeEventListener('blur',release)};
    for(const p of pads){
     p.onpointerdown=e=>{p.setPointerCapture(e.pointerId);e.preventDefault();note(e.pointerId,+p.dataset.note)};
     p.onpointerup=p.onpointercancel=p.onlostpointercapture=e=>note(e.pointerId);
@@ -328,18 +310,27 @@ function openStudio(f){
    }
    ui.level.oninput=()=>s.gain.gain.setTargetAtTime(+ui.level.value/100,s.ctx.currentTime,.015);
    inputs.onchange=async()=>{
+    selectedKeyboard=inputs.value;
+    if(document.activeElement===inputs)box.focus({preventScroll:true});
     s.events=new window.__TAURI__.core.Channel();
     s.events.onmessage=midi=>s.send({midi});
     for(let i=0;i<16;i++)s.send({midi:[176+i,123,0]});
     try{
      await call('studio_input',{session:s.id,name:inputs.value||null,events:s.events});
      if(session===s)el('midiHint').textContent=inputs.value?t('midiHint'):'';
-    }catch{if(session===s){inputs.value='';el('midiHint').textContent=t('midiGone')}}
+    }catch{if(session===s){selectedKeyboard='';inputs.value='';el('midiHint').textContent=t('midiGone')}}
    };
+   available.then(rows=>{
+    if(session!==s||!selectedKeyboard)return;
+    if(rows.includes(selectedKeyboard)){
+     inputs.value=selectedKeyboard;inputs.onchange();
+    }else{selectedKeyboard='';el('midiHint').textContent=t('midiGone')}
+   });
   }};
  inputs.disabled=true;
- call('midi_inputs').then(rows=>{for(const name of rows)inputs.add(new Option(name,name))}).catch(()=>inputs.title=t('midiGone'));
- el('chooseSound').onclick=chooseInstrument;
+ const available=call('midi_inputs').then(rows=>{
+  for(const name of rows)inputs.add(new Option(name,name));return rows;
+ }).catch(()=>{inputs.title=t('midiGone');return []});
  ui.retry.onclick=()=>{inputs.value='';inputs.disabled=true;ui.retry.hidden=true;startSound(f,ui)};
  startSound(f,ui);
 }
@@ -349,5 +340,4 @@ document.addEventListener('click',e=>{
  e.preventDefault();e.stopImmediatePropagation();
  const f=hub.find(x=>x.id===a.dataset.studio);if(f)openStudio(f);
 },true);
-el('emulator').onclick=chooseInstrument;
 window.addEventListener('pagehide',()=>endSound());

@@ -38,7 +38,7 @@ async function showLibrary(){
   box.textContent=rows.length?'':t('libraryEmpty');
   for(const row of rows.sort((a,b)=>String(a.name).localeCompare(String(b.name))||String(b.version).localeCompare(String(a.version),undefined,{numeric:true}))){
    const entry=document.createElement('div');entry.className='stateRow';
-   entry.innerHTML='<div><b>'+esc(row.bad?t('corruptRelease'):row.name+' '+row.version)+'</b>'+
+   entry.innerHTML='<div><b>'+esc(row.bad?t('corruptRelease'):(row.id==='local-fwsc'?t('customLocal')+' · '+row.product:row.name+' '+row.version))+'</b>'+
      (row.bad?'':'<small>'+esc(row.product)+' · '+metric(row.size)+t('bytes')+'</small>')+
      '<details class="proof"><summary>SHA-256</summary><p class="digest">'+esc(row.sha256)+'</p></details></div>';
    if(!row.bad){
