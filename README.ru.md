@@ -6,7 +6,18 @@
 
 **Скачать 1.0.0 для Linux x86_64**　 [Fedora 45 · RPM](https://github.com/ghostofspirit/fm1-deck/releases/download/v1.0.0/fm1-deck-1.0.0-1.fc45.x86_64.rpm) · [Flatpak](https://github.com/ghostofspirit/fm1-deck/releases/download/v1.0.0/fm1-deck-1.0.0-x86_64.flatpak) · [SHA256SUMS](https://github.com/ghostofspirit/fm1-deck/releases/download/v1.0.0/SHA256SUMS)
 
-▶ **Видеообзор** · [Русский](https://github.com/ghostofspirit/fm1-deck/releases/download/v1.0.0/FM1-Deck-1.0-RU.mp4) · [English](https://github.com/ghostofspirit/fm1-deck/releases/download/v1.0.0/FM1-Deck-1.0-EN.mp4)　 MP4 · 1:36 · 1080p
+**Видеообзор** · Русский · 1:36 · 1080p
+
+https://github.com/user-attachments/assets/1d75b37e-ecaa-47ab-ad3d-17fea92e3f50
+
+<details>
+<summary><strong>Watch in English</strong> · 1:36 · 1080p</summary>
+
+https://github.com/user-attachments/assets/2dbf71a5-8c52-49e3-9c50-382956e5e7fa
+
+</details>
+
+Скачать MP4 · [Русский](https://github.com/ghostofspirit/fm1-deck/releases/download/v1.0.0/FM1-Deck-1.0-RU.mp4) · [English](https://github.com/ghostofspirit/fm1-deck/releases/download/v1.0.0/FM1-Deck-1.0-EN.mp4)
 
 Сравнение звука начинается на 0:23. Одна и та же фраза записана прямо в эмуляторе на Felucca, JIANT FM и SLOOP. В профиле синта и резервных копиях показаны демонстрационные данные.
 
