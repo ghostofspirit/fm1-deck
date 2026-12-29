@@ -6,6 +6,10 @@
 
 **Get 1.0.0 for Linux x86_64**　 [Fedora 45 · RPM](https://github.com/ghostofspirit/fm1-deck/releases/download/v1.0.0/fm1-deck-1.0.0-1.fc45.x86_64.rpm) · [Flatpak](https://github.com/ghostofspirit/fm1-deck/releases/download/v1.0.0/fm1-deck-1.0.0-x86_64.flatpak) · [SHA256SUMS](https://github.com/ghostofspirit/fm1-deck/releases/download/v1.0.0/SHA256SUMS)
 
+▶ **Video tour** · [English](https://github.com/ghostofspirit/fm1-deck/releases/download/v1.0.0/FM1-Deck-1.0-EN.mp4) · [Русский](https://github.com/ghostofspirit/fm1-deck/releases/download/v1.0.0/FM1-Deck-1.0-RU.mp4)　 MP4 · 1:36 · 1080p
+
+At 0:23, hear the same phrase on Felucca, JIANT FM and SLOOP, recorded directly from the emulator. The device profile and backup contents are examples.
+
 > [!WARNING]
 > **Flash firmware and restore backups at your own risk.** A failed write can erase projects and presets or prevent your FM-1 from starting. Save your edits and back up your device first. Keep power and USB connected throughout the write.
 

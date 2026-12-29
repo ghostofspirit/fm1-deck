@@ -6,6 +6,10 @@
 
 **Скачать 1.0.0 для Linux x86_64**　 [Fedora 45 · RPM](https://github.com/ghostofspirit/fm1-deck/releases/download/v1.0.0/fm1-deck-1.0.0-1.fc45.x86_64.rpm) · [Flatpak](https://github.com/ghostofspirit/fm1-deck/releases/download/v1.0.0/fm1-deck-1.0.0-x86_64.flatpak) · [SHA256SUMS](https://github.com/ghostofspirit/fm1-deck/releases/download/v1.0.0/SHA256SUMS)
 
+▶ **Видеообзор** · [Русский](https://github.com/ghostofspirit/fm1-deck/releases/download/v1.0.0/FM1-Deck-1.0-RU.mp4) · [English](https://github.com/ghostofspirit/fm1-deck/releases/download/v1.0.0/FM1-Deck-1.0-EN.mp4)　 MP4 · 1:36 · 1080p
+
+Сравнение звука начинается на 0:23. Одна и та же фраза записана прямо в эмуляторе на Felucca, JIANT FM и SLOOP. В профиле синта и резервных копиях показаны демонстрационные данные.
+
 > [!WARNING]
 > **Прошивайте FM-1 и восстанавливайте данные на свой страх и риск.** При сбое можно потерять проекты и пресеты, а синтезатор может перестать загружаться. Перед началом сохраните изменения и сделайте резервную копию. Во время записи не отключайте питание и USB.
 
