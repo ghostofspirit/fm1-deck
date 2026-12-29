@@ -1,7 +1,7 @@
 /* Listen without leaving the catalog, or open a temporary virtual instrument. */
 .actions:has(.listen) {gap:4px;padding-inline:0;margin-inline:10px;justify-content:flex-start}
 .actions:has(.listen)>* {font-size:12px;padding:9px 8px;white-space:nowrap}
-.actions .listen {background:none;color:var(--muted)}
+.actions .listen {min-width:66px;background:none;color:var(--muted)}
 .listen::before {content:"";display:inline-block;width:12px;height:13px;margin-right:5px;vertical-align:-2px;background:currentColor;clip-path:polygon(0 40%,13% 40%,13% 60%,0 60%,0 40%,28% 40%,28% 10%,41% 10%,41% 90%,28% 90%,28% 40%,57% 40%,57% 20%,70% 20%,70% 80%,57% 80%,57% 40%,86% 40%,86% 33%,100% 33%,100% 67%,86% 67%,86% 40%)}
 .listen[aria-pressed=true],.listen:hover {color:var(--accent);background:var(--tint)}
 #grid.rows article:has(.listen){grid-template-columns:minmax(200px,2fr) minmax(0,1fr) minmax(110px,1fr) 132px 238px}
@@ -98,4 +98,34 @@
  .soundSignal i{animation:soundPulse .98s ease-in-out infinite alternate}
  @keyframes soundPulse{from{transform:scaleY(.38);opacity:.66}to{transform:scaleY(1);opacity:1}}
  #studio[data-state=ready] #soundStatus{animation:enterSection .18s ease-out}
+}
+
+/* One-note preview, visible next to the button even below the fold. */
+.actions .listen[aria-pressed=true]{color:var(--bg);background:var(--accent)}
+.listen[aria-pressed=true]::before{
+ clip-path:none;background:none;box-sizing:border-box;border-radius:50%;width:12px;height:12px;
+ border:2px solid currentColor;border-right-color:transparent;vertical-align:-2px
+}
+.listen[data-stage=note]::before{background:currentColor;border:none;border-radius:2px;transform:scale(.8)}
+article .stats:has(.listenState){position:relative}
+.stats:has(.listenState:not(:empty)) b{visibility:hidden}
+.listenState:empty{display:none}
+.listenState{
+ position:absolute;inset:2px 12px;display:flex;align-items:center;justify-content:center;
+ border-radius:8px;overflow:hidden;font:650 13px/1.2 'Noto Sans',sans-serif;
+ color:var(--accent);background:var(--tint);white-space:nowrap;font-variant-numeric:tabular-nums
+}
+.listenState::after{
+ content:"";position:absolute;bottom:0;left:0;height:3px;border-radius:2px;
+ width:var(--progress,0%);background:var(--accent)
+}
+#grid.rows .listenState{inset:1px 0;font-size:12px}
+#grid.rows article:has(.listenState:not(:empty)) .stats{justify-self:stretch}
+.listenProblem{padding:4px 14px 14px;color:var(--secondary);font-size:13px;overflow-wrap:anywhere}
+.listenProblem button{display:block;color:var(--accent);font-size:13px;margin-top:8px}
+#grid.rows .listenProblem{grid-column:1/-1;padding:4px 0 8px}
+@media(prefers-reduced-motion:no-preference){
+ .listen[aria-pressed=true]:not([data-stage=note])::before{animation:listenSpin .82s linear infinite}
+ @keyframes listenSpin{to{transform:rotate(360deg)}}
+ .listenState::after{transition:width .14s linear}
 }

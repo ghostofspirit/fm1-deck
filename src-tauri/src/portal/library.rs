@@ -228,114 +228,6 @@ fn preview_cache_is_bounded() {
     assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 12);
 }
 
-// Count bytes as curl delivers them, including bytes received before a resume.
-// Use the catalog size for the whole package. Completion requires verification.
-fn receive_preview(
-    mut stream: impl std::io::Read,
-    bytes: &mut Vec<u8>,
-    limit: usize,
-    size: usize,
-    notify: &impl Fn(u8),
-) -> std::io::Result<()> {
-    let end = bytes.len() + limit;
-    let mut last = 100 * bytes.len() / size;
-    let mut buf = [0; 16384];
-    loop {
-        let n = stream.read(&mut buf)?;
-        if n == 0 {
-            return Ok(());
-        }
-        if bytes.len() + n > end {
-            return Err(std::io::ErrorKind::InvalidData.into());
-        }
-        bytes.extend_from_slice(&buf[..n]);
-        let percent = 100 * bytes.len() / size;
-        if percent > last && percent < 100 {
-            last = percent;
-            notify(percent as u8);
-        }
-    }
-}
-#[test]
-fn preview_reports_live_and_resumed_progress() {
-    use std::cell::RefCell;
-    let samples = RefCell::new(Vec::new());
-    let report = |p| samples.borrow_mut().push(p);
-    let mut bytes = Vec::new();
-    let data = vec![42u8; 65536];
-    receive_preview(&data[..32768], &mut bytes, data.len(), data.len(), &report).unwrap();
-    receive_preview(&data[32768..], &mut bytes, 32768, data.len(), &report).unwrap();
-    assert_eq!(bytes, data);
-    assert_eq!(*samples.borrow(), [25, 50, 75]);
-    assert!(receive_preview(&data[..2], &mut vec![], 1, data.len(), &report).is_err());
-}
-// Some connections repeatedly stall after the first few KiB. Only a
-// partially received, timed-out download is eligible for a bounded resume.
-// Never use the bytes until the complete package passes check().
-fn preview_download(url: &str, size: usize, notify: impl Fn(u8)) -> Result<Vec<u8>, String> {
-    let fail = "@deck:unavailable";
-    let started = Instant::now();
-    let mut bytes = Vec::new();
-    for _ in 0..=64 {
-        let start = bytes.len();
-        let limit = if start == 0 {
-            size
-        } else {
-            (size - start).min(16384)
-        };
-        let remaining = 120u64.saturating_sub(started.elapsed().as_secs());
-        if remaining == 0 {
-            break;
-        }
-        let mut req = Command::new("curl");
-        req.args([
-            "-q",
-            "-fsS",
-            "--connect-timeout",
-            "10",
-            "--speed-limit",
-            "128",
-            "--speed-time",
-            "5",
-            "--max-time",
-            &remaining.to_string(),
-            "--max-filesize",
-            &limit.to_string(),
-        ]);
-        if start > 0 {
-            req.args(["--range", &format!("{}-{}", start, start + limit - 1)]);
-        }
-        let mut child = req
-            .arg(url)
-            .stdout(std::process::Stdio::piped())
-            .stderr(std::process::Stdio::null())
-            .spawn()
-            .map_err(|_| fail)?;
-        let stream = child.stdout.take().expect("piped curl output");
-        let read = receive_preview(stream, &mut bytes, limit, size, &notify);
-        if read.is_err() {
-            let _ = child.kill();
-        }
-        let status = child.wait().map_err(|_| fail)?;
-        read.map_err(|_| fail)?;
-        if status.success() {
-            if bytes.len() - start != limit {
-                return Err(fail.into());
-            }
-        } else if start != 0
-            || status.code() != Some(28)
-            || bytes.len() < 4096
-            || size - bytes.len() > 64 * 16384
-        {
-            return Err(fail.into());
-        }
-        if bytes.len() == size {
-            return Ok(bytes);
-        }
-    }
-    Err(fail.into())
-}
-
 // Fetch only a catalog package with a matching digest, or use a verified
 // local copy. Preview never stages an install or queries the device.
 #[tauri::command]
@@ -373,7 +265,7 @@ pub async fn preview_package(
                 return Ok(tauri::ipc::Response::new(b));
             }
         }
-        let bytes = preview_download(&url, f["size"].as_u64().ok_or(CORRUPT)? as usize, |pct| {
+        let bytes = hub::firmware(&url, f["size"].as_u64().ok_or(CORRUPT)? as usize, |pct| {
             let _ = progress.send(pct);
         })?;
         check(&bytes, f)?;

@@ -10,12 +10,21 @@ function keepButton(f,compact=false){
   if(b.disabled)return;
   b.disabled=true;b.textContent=t('download')+'…';
   const progress=new window.__TAURI__.core.Channel();
-  progress.onmessage=m=>{if(b.isConnected)b.textContent=t(m==='verify'?'checking':'download')+'…'};
+  progress.onmessage=m=>{
+   if(!b.isConnected||!b.disabled)return;
+   const [stage,pct]=m.split(':');
+   b.textContent=t(stage==='catalog'?'checkingCatalog':stage==='verify'?'checking':'download')+
+    (pct&&stage!=='archive'?' '+pct+'%':'');
+  };
   try{
    await call('keep_release',{id:r.id,digest:r.sha256||'',version:r.version,progress});
    b.textContent='✓ '+t('library');
    b.onclick=showLibrary;
-  }catch(e){b.textContent=t('tryAgain');const note=document.createElement('p');note.textContent=translateMessage(e);b.after(note)}
+  }catch(e){
+   b.textContent=t('tryAgain');
+   if(staleRelease(e)){b.textContent=t('refreshCard');b.onclick=()=>refreshCard(f)}
+   const note=document.createElement('p');note.textContent=translateMessage(e);b.after(note);
+  }
   finally{b.disabled=false}
  };
  return b;

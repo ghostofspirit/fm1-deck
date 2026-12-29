@@ -76,21 +76,59 @@ fn download(
     version: &str,
     progress: &tauri::ipc::Channel<String>,
 ) -> Result<(Value, Vec<u8>), String> {
-    let raw = fetch("https://thefirmwarehub.com/catalog.json", "12000000")?;
-    let c: Value = serde_json::from_slice(&raw).map_err(|e| e.to_string())?;
+    let raw = hub::catalog(|pct| {
+        let _ = progress.send(format!("catalog:{pct}"));
+    })?;
+    let c: Value = serde_json::from_str(&raw).map_err(|_| "@deck:catalogError")?;
+    let f = selected(&c, id, digest, version)?;
+    let url = package(f)?;
+    let _ = progress.send("download".into());
+    let bytes = hub::firmware(
+        &url,
+        f["size"].as_u64().ok_or("@deck:noPackage")? as usize,
+        |pct| {
+            let _ = progress.send(format!("download:{pct}"));
+        },
+    )?;
+    Ok((f.clone(), bytes))
+}
+
+fn selected<'a>(c: &'a Value, id: &str, digest: &str, version: &str) -> Result<&'a Value, String> {
     let mut rows = c["firmwares"]
         .as_array()
         .ok_or("@deck:catalogError")?
         .iter()
         .filter(|f| f["id"] == id);
     let f = rows.next().ok_or("@deck:missing")?;
-    if rows.next().is_some() || f["sha256"] != digest || f["version"] != version {
+    if rows.next().is_some() || f["version"] != version {
         return Err("@deck:changed".into());
     }
-    let _ = progress.send("download".into());
-    let bytes = fetch(&package(f)?, "16000000")?;
-    Ok((f.clone(), bytes))
+    if f["sha256"] != digest {
+        return Err("@deck:packageReplaced".into());
+    }
+    Ok(f)
 }
+
+#[test]
+fn same_version_requires_the_selected_digest() {
+    let release = serde_json::json!({"id":"jiant","version":"V10.9.62","sha256":"new"});
+    let catalog = serde_json::json!({"firmwares":[release]});
+    assert_eq!(
+        selected(&catalog, "jiant", "new", "V10.9.62").unwrap(),
+        &release
+    );
+    assert_eq!(
+        selected(&catalog, "jiant", "old", "V10.9.62").unwrap_err(),
+        "@deck:packageReplaced"
+    );
+    assert_eq!(
+        selected(&catalog, "jiant", "new", "V10.9.57").unwrap_err(),
+        "@deck:changed"
+    );
+    let ambiguous = serde_json::json!({"firmwares":[release,release]});
+    assert!(selected(&ambiguous, "jiant", "new", "V10.9.62").is_err());
+}
+
 // Fixed identifiers and checksums, never mirrored firmware. The vendor URL is mutable.
 const STOCK: [(&str, &str, usize, &str, &str); 4] = [
     (

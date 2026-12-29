@@ -32,7 +32,7 @@ The screenshot shows sample data and the Lagoon finish. Amber, Iris and Graphite
 
 ## Listen before installing
 
-Use **Listen** on a supported card to play a single note. Choose **Play** to open the instrument. If one note is silent, try PLAY and the panel controls. You can also open a local .fwsc in **Virtual FM-1**.
+Use **Listen** on a supported card to play a single note. The card shows download progress, startup and playback. Deck retries once if the first note is silent. Select **Stop** to cancel the preview. Choose **Play** to open the instrument. If one note is silent, try PLAY and the panel controls. You can also open a local .fwsc in **Virtual FM-1**.
 
 The panel shows download progress and synth startup. When **Ready to play** appears, use the keys. If startup fails, choose **Try again** or select another firmware.
 
@@ -41,6 +41,8 @@ The panel shows download progress and synth startup. When **Ready to play** appe
 Play with the mouse, use A S D F and Z/X for octaves, or select a MIDI input. The virtual instrument never sends commands to your synth. Closing it clears virtual memory and disconnects the input. Emulation support varies and the result can sound or behave differently on hardware.
 
 First use from the catalog requires a connection. Deck checks model, size and SHA-256, caching up to 12 recent preview packages. Save a version to **Offline** to keep it available.
+
+Deck tries to resume interrupted Firmware Hub downloads. If a file changes without a new version number, choose **Refresh catalog and open card**. Review the updated card and select the installation again. Refreshing never starts a write.
 
 ## Return to a saved firmware state
 
@@ -86,14 +88,14 @@ Choose one package. The packages are unsigned. Download SHA256SUMS alongside you
 ### Fedora 45 · RPM
 
 ```sh
-sudo dnf install ./fm1-deck-0.9.1-1.fc45.x86_64.rpm
+sudo dnf install ./fm1-deck-0.9.2-1.fc45.x86_64.rpm
 fm1-deck
 ```
 
 ### Flatpak · GNOME Platform 51
 
 ```sh
-flatpak install --user ./fm1-deck-0.9.1-x86_64.flatpak
+flatpak install --user ./fm1-deck-0.9.2-x86_64.flatpak
 flatpak run studio.serotoninja.fm1deck
 ```
 

@@ -18,8 +18,7 @@ function endSound(s=session){
  clearInterval(s.timer);clearTimeout(s.timeout);
  s.cleanup?.();s.worker?.terminate();s.ctx?.close().catch(()=>{});
  if(s.events)call('studio_input',{session:s.id,name:null,events:s.events}).catch(()=>{});
- if(s.button&&s.message&&el('feedback').textContent===s.message)el('feedback').textContent='';
- if(s.button){s.button.textContent=t('hear');s.button.setAttribute('aria-pressed','false')}
+ s.preview?.reset();
 }
 async function previewBytes(f,s){
  if(f.bytes)return f.bytes;
@@ -42,31 +41,35 @@ async function previewBytes(f,s){
 async function startSound(f,ui,button){
  endSound();
  const s=session={id:String(performance.now()),button,pending:0,peak:0,time:0};
- const set=text=>{if(session===s&&button)el('feedback').textContent=s.message=text};
- const stage=(name,label)=>{
+ if(button)s.preview=cardPreview(button,f);
+ const stage=(name,label,shortLabel)=>{
   if(session!==s)return;
   s.stage=name;
   if(ui)ui.status(name,label);
-  else set(label);
+  else s.preview.status(name,label,shortLabel);
  };
  s.report=pct=>{
-  if(!Number.isInteger(pct)||pct<0||pct>100)return;
+  if(!Number.isInteger(pct)||pct<0||pct>100||pct<(s.pct||0))return;
+  s.pct=pct;
   if(ui)ui.progress(pct);
-  else set(t('download')+' · '+pct+'%');
+  else s.preview.progress(pct);
  };
- if(button){
-  button.textContent=t('stopSound');button.setAttribute('aria-pressed','true');
- }
  function fail(error){
   if(session!==s)return;
   const reason=String(error).startsWith('@deck:')?translateMessage(error):
    t(s.stage==='audio'?'soundBlocked':s.stage==='fetch'?'unavailable':'noEmulation');
-  stage('error',reason);
-  s.message='';
+  if(button)s.preview.problem(reason,error);
+  else{
+   stage('error',reason);
+   if(staleRelease(error)){
+    ui.retry.textContent=t('refreshCard');
+    ui.retry.onclick=()=>refreshCard(f);
+   }
+  }
   endSound(s);
  }
  try{
-  stage('audio',t('audioOpening'));
+  stage('audio',t('audioOpening'),'listenAudio');
   const ctx=s.ctx=new AudioContext({sampleRate:44100,latencyHint:'interactive'});
   const gain=s.gain=ctx.createGain();gain.gain.value=ui?Number(ui.level.value)/100:.24;
   gain.connect(ctx.destination);
@@ -75,10 +78,11 @@ async function startSound(f,ui,button){
   await resumed;
   clearTimeout(s.timeout);
   if(session!==s)return;
-  stage('fetch',t(f.bytes||f.savedOffline||soundCache.has(f.sha256)?'openingSound':'loadingSound'));
+  const local=f.bytes||f.savedOffline||soundCache.has((hubRecord(f)||f).sha256);
+  stage('fetch',t(local?'openingSound':'loadingSound'),local?'listenOpen':'listenFetch');
   const [wasm,bytes]=await Promise.all([engineBytes||call('studio_engine'),previewBytes(f,s)]);
   if(session!==s)return;
-  stage('boot',t('soundLoading'));
+  stage('boot',t('soundLoading'),'listenBoot');
   engineBytes=wasm;
   const url=URL.createObjectURL(new Blob(['('+fmWorker.toString()+')();'],{type:'text/javascript'}));
   try{s.worker=new Worker(url)}finally{URL.revokeObjectURL(url)}
@@ -98,26 +102,86 @@ async function startSound(f,ui,button){
    s.pending--;
    if(!s.playing&&data.ms>900){
     clearTimeout(s.timeout);s.playing=true;
-    if(button){s.send({key:21,on:true});set(f.name+' · '+t('oneNote'))}
+    if(button){s.noteAt=data.ms;s.send({key:21,on:true})}
     else{ui.bind(s);stage('ready',t('soundReady'))}
    }
-   if(button&&s.playing&&data.ms>1800&&!s.released){s.released=true;s.send({key:21,on:false})}
-   if(button&&data.ms>2700){set(s.peak>0.0005?'':t('pressPlay'));s.message='';endSound(s);return}
+   if(button&&s.playing){
+    const elapsed=data.ms-s.noteAt;
+    if(elapsed>900&&!s.released){s.released=true;s.send({key:21,on:false})}
+    // Some instruments (e.g. JIANT FM) still ignore keys during their boot screen.
+    // Retry once only after the first key was released and both channels stayed silent.
+    if(elapsed>1800){
+     if(s.heard||s.retried){
+      if(!s.heard)s.preview.problem(t('pressPlay'));
+      endSound(s);return;
+     }
+     s.retried=true;s.released=false;s.noteAt=data.ms;s.send({key:21,on:true});
+    }
+   }
    const buffer=ctx.createBuffer(2,1024,44100);
    buffer.copyToChannel(data.left,0);buffer.copyToChannel(data.right,1);
    const src=ctx.createBufferSource();src.buffer=buffer;src.connect(gain);
    s.time=Math.max(ctx.currentTime+.006,s.time);
    src.start(s.time);s.time+=buffer.duration;
-   for(const v of data.left)s.peak=Math.max(s.peak,Math.abs(v));
+   for(let i=0;i<data.left.length;i++)s.peak=Math.max(s.peak,Math.abs(data.left[i]),Math.abs(data.right[i]));
+   if(button&&s.playing&&!s.heard&&s.peak>0.0005){
+    s.heard=true;stage('note',t('oneNote'),'listenNote');
+   }
    if(ui)ui.paint(data);
    pump();
   };
   s.send({boot:bytes,engine:wasm});
  }catch(e){fail(e)}
 }
+// Reserve the stats strip while a preview is active. The action buttons never move.
+function cardPreview(button,f){
+ const article=button.closest('article');
+ const state=article.querySelector('.listenState');
+ const name=button.getAttribute('aria-label');
+ article.querySelector('.listenProblem')?.remove();
+ button.setAttribute('aria-pressed','true');
+ button.textContent=t('stopSound');
+ const action=label=>{
+  button.title=label;
+  button.setAttribute('aria-label',label+' · '+f.name);
+ };
+ action(t('listenCancel'));
+ return {
+  status(stage,label,key){
+   button.dataset.stage=stage;
+   state.title=label;
+   state.textContent=t(key);
+   state.style.removeProperty('--progress');
+   if(stage==='note')action(t('stopSound'));
+  },
+  progress(pct){
+   state.textContent=t('listenFetch')+' '+pct+'%';
+   state.style.setProperty('--progress',pct+'%');
+  },
+  problem(reason,error){
+   const note=document.createElement('div');
+   note.className='listenProblem';note.setAttribute('role','status');
+   note.textContent=reason;
+   if(staleRelease(error))instrumentButton(note,t('refreshCard'),()=>refreshCard(f));
+   article.append(note);
+  },
+  reset(){
+   delete button.dataset.stage;
+   button.textContent=t('hear');
+   button.title=t('oneNote');
+   button.setAttribute('aria-label',name);
+   button.setAttribute('aria-pressed','false');
+   state.textContent='';state.title='';
+   state.style.removeProperty('--progress');
+  }
+ };
+}
 function listenButton(a,f){
  if(!studioEligible(f))return;
  const play=a.querySelector('.playLocal');
+ const state=document.createElement('div');state.className='listenState';
+ state.setAttribute('role','status');state.setAttribute('aria-atomic','true');
+ a.querySelector('.stats').append(state);
  const b=document.createElement('button');b.className='listen';b.textContent=t('hear');
  b.title=t('oneNote');b.setAttribute('aria-label',t('hear')+' · '+f.name);b.setAttribute('aria-pressed','false');
  b.onclick=()=>session?.button===b?endSound():startSound(f,null,b);

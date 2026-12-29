@@ -108,7 +108,11 @@ async function prepareFlash(f,file=null,offline=false,skipState=false){
    progressStep(0,t(f.stock?'preparingStock':'checkingCatalog'));
    progress.onmessage=event=>{
     if(!current()||!preparing)return;
-    if(event.startsWith('archive:')){
+    if(/^(catalog|download):[0-9]+$/.test(event)){
+     const [kind,pct]=event.split(':');
+     progressStep(0,t(kind==='catalog'?'checkingCatalog':'startDownload')+' '+pct+'%');
+     el('progress').value=kind==='catalog'?0:Number(pct)/100;
+    }else if(event.startsWith('archive:')){
      const bytes=Number(event.split(':')[1]);
      progressStep(0,t('archiveDownload')+' · '+metric(bytes)+t('bytes'));
      el('progress').value=bytes/(4*1024*1024);
@@ -172,7 +176,10 @@ async function prepareFlash(f,file=null,offline=false,skipState=false){
    el('notice').textContent=translateMessage(err);
    el('progress').classList.add('stopped');
    approval.innerHTML='<p>'+t('notInstalled')+'</p><button id="retry">'+t('tryAgain')+'</button>';
-   el('retry').onclick=()=>file?chooseFile(f):prepareFlash(f,null,offline);
+   if(f&&!file&&!offline&&staleRelease(err)){
+    el('retry').textContent=t('refreshCard');
+    el('retry').onclick=()=>refreshCard(f);
+   }else el('retry').onclick=()=>file?chooseFile(f):prepareFlash(f,null,offline);
   }
  }finally{if(current())preparing=false}
 }

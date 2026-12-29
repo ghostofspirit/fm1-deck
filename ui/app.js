@@ -61,7 +61,7 @@ document.addEventListener('click',e=>{
  call('external',{url:a.href}).catch(err=>el('feedback').textContent=translateMessage(err));
 });
 let hub=[],hubStamp='',editorRows=[],source='hub',loading=false;
-async function load(next,refresh=false){
+async function load(next,refresh=false,onProgress){
  if(loading)return;
  loading=true;
  const note=el('feedback');
@@ -70,7 +70,13 @@ async function load(next,refresh=false){
  controls.forEach(b=>b.disabled=true);
  try{
   if(next==='hub'){
-   const c=JSON.parse(await call('catalog',{refresh}));
+   const progress=new window.__TAURI__.core.Channel();
+   progress.onmessage=pct=>{
+    if(!loading||!refresh)return;
+    note.textContent=t('updating')+' '+pct+'%';
+    onProgress?.(note.textContent);
+   };
+   const c=JSON.parse(await call('catalog',{refresh,progress}));
    const rows=c.firmwares.filter(f=>f.devices?.includes('m-vave-fm-1'));
    if(!rows.length)throw Error(t('emptyCatalog'));
    hub=rows;hubStamp=c.updated;
@@ -87,11 +93,40 @@ async function load(next,refresh=false){
   for(const b of document.querySelectorAll('[data-source]'))b.setAttribute('aria-pressed',String(b.dataset.source===source));
   slide=0;feature();render();showDevice();
   note.textContent=refresh?t('updated'):'';
- }catch(e){note.textContent=translateMessage(e)}
+  return true;
+ }catch(e){note.textContent=translateMessage(e);return false}
  finally{loading=false;controls.forEach(b=>b.disabled=false)}
 }
 for(const b of document.querySelectorAll('[data-source]'))b.onclick=()=>load(b.dataset.source);
 el('refresh').onclick=()=>load(source,true);
+
+function staleRelease(err){
+ return ['@deck:changed','@deck:missing','@deck:packageReplaced','@deck:packageGone'].includes(String(err));
+}
+// Refresh only by request. A changed file always gets a fresh review, never an automatic retry.
+async function refreshCard(f){
+ modal(f.name,'<p id="refreshStatus" role="status"></p>');
+ const line=el('refreshStatus');
+ line.textContent=t('updating');
+ const old=hubRecord(f);
+ const ok=!loading&&await load('hub',true,text=>line.textContent=text);
+ if(!line.isConnected||!dialog.open)return;
+ if(!ok){
+  line.textContent=el('feedback').textContent||t('offline');
+  instrumentButton(dialog,t('tryAgain'),()=>refreshCard(f));
+  return;
+ }
+ const matches=hub.filter(record=>record.id===f.id);
+ if(matches.length!==1){line.textContent=t(matches.length?'ambiguous':'missing');return}
+ const fresh=matches[0];
+ show(fresh);
+ if(old?.version===fresh.version&&old.sha256&&fresh.sha256&&old.sha256!==fresh.sha256){
+  const change=document.createElement('p');
+  change.className='digest';
+  change.textContent=t('replacedHash')+' · SHA-256 '+old.sha256.slice(0,8)+'… → '+fresh.sha256.slice(0,8)+'…';
+  el('notice').before(change);
+ }
+}
 
 let statusKey='connect',lastMidiError='';
 function status(s,on=false){el('lamp').classList.toggle('lit',on);el('status').textContent=s}

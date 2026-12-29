@@ -8,6 +8,7 @@ const QUERY: &[u8] = &[240, 0, 50, 69, 0, 0, 0, 64, 127, 247];
 mod backups;
 mod details;
 mod felucca;
+mod hub;
 mod local;
 mod portal;
 mod reader;
@@ -246,35 +247,23 @@ fn cached(app: &tauri::AppHandle) -> String {
         .unwrap_or_else(|| SNAP.to_owned())
 }
 #[tauri::command]
-async fn catalog(app: tauri::AppHandle, refresh: bool) -> Result<String, String> {
-    let old = cached(&app);
+async fn catalog(
+    app: tauri::AppHandle,
+    refresh: bool,
+    progress: tauri::ipc::Channel<u8>,
+) -> Result<String, String> {
     if !refresh {
-        return Ok(old);
+        return Ok(cached(&app));
     }
     let dir = app.path().app_cache_dir().map_err(|e| e.to_string())?;
     tauri::async_runtime::spawn_blocking(move || {
         fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
-        let response = Command::new("curl")
-            .args([
-                "-q",
-                "-fsS",
-                "--max-time",
-                "14",
-                "--max-filesize",
-                "12000000",
-                "-A",
-                "FM1-Deck/0.3 (Linux)",
-                "https://thefirmwarehub.com/catalog.json",
-            ])
-            .output()
-            .map_err(|e| e.to_string())?;
-        let s = String::from_utf8(response.stdout).map_err(|e| e.to_string())?;
-        if !response.status.success() || !valid(&s) {
-            return Err("@deck:offline".to_string());
-        }
-        let tmp = dir.join("catalog.tmp");
-        fs::write(&tmp, &s)
-            .and_then(|_| fs::rename(tmp, dir.join("catalog.json")))
+        let s = hub::catalog(|pct| {
+            let _ = progress.send(pct);
+        })?;
+        let tmp = tempfile::NamedTempFile::new_in(&dir).map_err(|e| e.to_string())?;
+        fs::write(tmp.path(), &s).map_err(|e| e.to_string())?;
+        tmp.persist(dir.join("catalog.json"))
             .map_err(|e| e.to_string())?;
         Ok(s)
     })
