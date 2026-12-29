@@ -2,12 +2,22 @@
 
 **English** · [Русский](README.ru.md)
 
-FM-1 Deck is a Linux app for exploring and installing firmware on the M-VAVE FM-1. Back up your projects and settings, try a different release and restore a saved state when you want to switch back.
+**Play a firmware release on your computer before installing it on your M-VAVE FM-1.** With FM-1 Deck, you can compare the same phrase on three virtual instruments, record a take and return to your saved projects on the synth. All you need to try the emulator is a Linux computer.
 
-**[Download the latest RPM or Flatpak for x86_64](https://github.com/ghostofspirit/fm1-deck/releases/latest)**
+**Get 1.0.0 for Linux x86_64**　 [Fedora 45 · RPM](https://github.com/ghostofspirit/fm1-deck/releases/download/v1.0.0/fm1-deck-1.0.0-1.fc45.x86_64.rpm) · [Flatpak](https://github.com/ghostofspirit/fm1-deck/releases/download/v1.0.0/fm1-deck-1.0.0-x86_64.flatpak) · [SHA256SUMS](https://github.com/ghostofspirit/fm1-deck/releases/download/v1.0.0/SHA256SUMS)
 
 > [!WARNING]
 > **Flash firmware and restore backups at your own risk.** A failed write can erase projects and presets or prevent your FM-1 from starting. Save your edits and back up your device first. Keep power and USB connected throughout the write.
+
+## Start here
+
+| I want to | In Deck |
+| --- | --- |
+| Try an instrument | Open **Virtual FM-1**, pick an instrument and use ← → to switch firmware as you play |
+| Compare sounds | **Compare → Pick instruments → Play in order** |
+| Keep a phrase I just played | Choose **Last 30 s** in the virtual instrument. Find the WAV in `Downloads/FM1-Recordings` |
+| Switch firmware | Save your project on the synth. Select **Flash** and leave the backup enabled |
+| Restore firmware and projects together | **My FM-1 → Saved states** |
 
 ## Device passport
 
@@ -46,7 +56,9 @@ The panel shows download progress and synth startup. When **Ready to play** appe
 
 [![Felucca running in the virtual FM-1](docs/screenshots/en-studio.png)](docs/screenshots/en-studio.png)
 
-[Instrument picker](docs/screenshots/en-shop.png) · [Compare by ear](docs/screenshots/en-compare.png)
+| Instrument picker | Compare by ear | Emulator startup |
+| --- | --- | --- |
+| [![Instrument picker](docs/screenshots/en-shop.png)](docs/screenshots/en-shop.png) | [![Compare by ear](docs/screenshots/en-compare.png)](docs/screenshots/en-compare.png) | [![Emulator startup](docs/screenshots/en-starting.png)](docs/screenshots/en-starting.png) |
 
 Play with the mouse, use A S D F and Z/X for octaves, or select a MIDI input. The virtual instrument never sends commands to your synth. Closing it clears virtual memory and disconnects the input. Emulation support varies and the result can sound or behave differently on hardware.
 
@@ -59,6 +71,12 @@ First use from the catalog requires a connection. Deck checks model, size and SH
 Deck tries to resume interrupted Firmware Hub downloads. If a file changes without a new version number, choose **Refresh catalog and open card**. Review the updated card and select the installation again. Refreshing never starts a write.
 
 ## Return to a saved firmware state
+
+| Installation review | Backup check | Offline library |
+| --- | --- | --- |
+| [![Installation review](docs/screenshots/en-confirm.png)](docs/screenshots/en-confirm.png) | [![Backup check](docs/screenshots/en-audit.png)](docs/screenshots/en-audit.png) | [![Offline library](docs/screenshots/en-offline.png)](docs/screenshots/en-offline.png) |
+
+The screenshots use sample data. Checking backups in the selected folder leaves the synth untouched.
 
 1. Save your changes on the synth. Check the profile and version in **My FM-1**. If no profile exists, create a backup or read Flash ID and save the profile.
 2. Keep backups enabled before switching firmware. **My FM-1 → Saved states** shows the newest snapshot of each recognized version of this instrument in the selected folder. **Backups** keeps the full list.
