@@ -23,3 +23,10 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 The bundled files in data/ have their own terms: see data/NOTICE.md.
+
+Felucca 1.8.x storage layout and archive compatibility
+https://github.com/hugelton/Felucca/tree/v1.8.6
+Reference files: firmware/src/storage.c, project.c, upreset.c, up_fm6.c,
+editor_backup.c and web/fm1backup.js. Copyright (C) 2026 Leo Kuroshita
+(@kurogedelic), Hügelton Instruments. GPL-3.0-only. Deck implements a
+read-only index and exports music archives from user-supplied backups.

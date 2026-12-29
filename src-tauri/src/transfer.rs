@@ -72,7 +72,11 @@ trait Wire {
     fn send(&mut self, buf: &[u8]) -> Res<()>;
     fn packet(&mut self, timeout: Duration) -> Res<Vec<u8>>;
 }
-struct Midi(fs::File);
+pub(super) mod live;
+struct Midi {
+    file: fs::File,
+    max_packet: usize,
+}
 fn open(p: &Port) -> Res<Midi> {
     let f = fs::OpenOptions::new()
         .read(true)
@@ -83,13 +87,13 @@ fn open(p: &Port) -> Res<Midi> {
     if !ports().contains(p) {
         return Err("@deck:connectionChanged".into());
     }
-    Ok(Midi(f))
+    Ok(Midi { file: f, max_packet: 128 })
 }
 impl Wire for Midi {
     fn send(&mut self, mut b: &[u8]) -> Res<()> {
         let end = Instant::now() + Duration::from_secs(3);
         while !b.is_empty() {
-            match self.0.write(b) {
+            match self.file.write(b) {
                 Ok(0) => return Err("@deck:closed".into()),
                 Ok(n) => b = &b[n..],
                 Err(e) if e.kind() == ErrorKind::WouldBlock && Instant::now() < end => {
@@ -105,7 +109,7 @@ impl Wire for Midi {
         let mut v = vec![];
         let mut b = [0];
         while Instant::now() < end {
-            match self.0.read(&mut b) {
+            match self.file.read(&mut b) {
                 Ok(0) => return Err("@deck:disconnected".into()),
                 Ok(_) => match b[0] {
                     240 => {
@@ -116,7 +120,7 @@ impl Wire for Midi {
                         v.push(247);
                         return Ok(v);
                     }
-                    0..=127 if !v.is_empty() && v.len() < 128 => v.push(b[0]),
+                    0..=127 if !v.is_empty() && v.len() < self.max_packet => v.push(b[0]),
                     248..=255 => (),
                     _ => v.clear(),
                 },

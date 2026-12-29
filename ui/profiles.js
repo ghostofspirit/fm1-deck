@@ -127,7 +127,7 @@ async function readerDialog(mode='info',record=null,dir=''){
  catch(err){if(token===flow&&dialog.open)modal(title,'<p>'+esc(translateMessage(err))+'</p>');return}
  if(token!==flow||!dialog.open||socket!==socketKey||expected!==connectedId)return;
  modal(title,'<p>'+t(manual?'octHelp':restore?'restoreWarn':'readerIntro')+'</p>'+
-   (backup?'<p>'+t('backupWhy')+'</p><p class="digest">'+esc(dir)+'</p>':restore?'<p class="digest">'+esc(record.file)+'<br>SHA-256 '+esc(record.sha)+'</p><label>'+t('restorePrompt')+'<input autocomplete="off" id="restoreConfirm"></label>':manual?'':'<p>'+t('readerDetail')+'</p>')+
+   (backup?'<p>'+t('backupWhy')+'</p><p class="digest">'+esc(dir)+'</p>':restore?snapshotDetail(record)+'<label>'+t('restorePrompt')+'<input autocomplete="off" id="restoreConfirm"></label>':manual?'':'<p>'+t('readerDetail')+'</p>')+
    '<div class="line"><button class="on" id="readStart">'+t(manual?'octStart':backup?'backupBegin':restore?'restoreStart':'readerStart')+'</button><button id="backChip">'+t('cancel')+'</button></div>');
  el('backChip').onclick=()=>backup||restore?showBackups():chipPanel();
  if(restore){
@@ -149,16 +149,30 @@ async function readerDialog(mode='info',record=null,dir=''){
    el('readStatus').textContent=t((backup||restore)&&key==='readerCheck'?'backupCheck':key);
   };
   try{
-   const result=await call('read_flash_id',{socket,expected,progress,manual,backup,restoreRequest:restore?{...record,confirmation}:null});
+   const result=await call('read_flash_id',{socket,expected,progress,manual,backup,restoreRequest:restore?{file:record.file,sha:record.sha,unit:record.unit,chip:record.chip,confirmation}:null});
+   if(result.saved)recordAction(restore?(result.restored?'restored':'unchanged'):'captured',result.saved.firmware,restore?record.firmware:'',result.saved);
    identify([result.after||expected,result.chip,result.unit,socket,serialKey,restore?'':installedVersion].join('|'));
    if(!restore)readLabel=result.firmware||'';
-   prev=await call('detect',{list:true});
+   prev=await call('detect',{list:true}).catch(()=>null);
+   if(restore){
+    // Re-query the running version. Never infer it from the selected file.
+    try{
+     const [id,chipNow,unitNow,portNow,serialNow,versionNow]=(await call('detect',{list:false})).split('|');
+     if(id===result.after&&socket===portNow&&(!unitNow||unitNow===result.unit))installedVersion=versionNow||'';
+     else {prev=null;resetProfile();connectedId=null}
+    }catch{prev=null}
+   }
    showDevice();if(data.length)render();chipPanel();
-   el('profilePanel').querySelector('.chipSummary span').textContent=t(restore?'restoreDone':backup?'backupReady':'readerOK');
+   el('profilePanel').querySelector('.chipSummary span').textContent=restore?t(result.sectors===0?'restoreSame':'restoreChecked',{n:result.sectors}):t(backup?'backupReady':'readerOK');
    if(result.saved){
     const summary=document.createElement('p');summary.className='digest';
     summary.textContent=dir+'/'+result.saved.file+' · SHA-256 '+result.saved.sha;
     el('instruments').before(summary);
+   }
+   if(restore&&/^FELUCCA v1\.8\.[56]$/i.test(record.firmware)){
+    const info=document.createElement('div');
+    el('instruments').before(info);
+    await readProjects(info,record);
    }
   }catch(err){
    prev=null;

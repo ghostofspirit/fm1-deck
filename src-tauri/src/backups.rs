@@ -65,7 +65,8 @@ pub fn verify(path: &Path) -> Res<CopyInfo> {
     }
     let (chip, unit) =
         reader::parse(&format!("model FM-1\nflash {chip}\nunit id {uid}")).map_err(|_| INVALID)?;
-    let display = serde_json::json!({"file":path.file_name().unwrap().to_string_lossy(),"sha":hash,"unit":unit,"chip":chip,"firmware":j["firmware"],"saved":j["saved"]});
+    let content = felucca::inspect(&data,j["firmware"].as_str().unwrap_or_default());
+    let display = serde_json::json!({"content":content,"file":path.file_name().unwrap().to_string_lossy(),"sha":hash,"unit":unit,"chip":chip,"firmware":j["firmware"],"saved":j["saved"]});
     Ok(CopyInfo {
         data,
         meta,

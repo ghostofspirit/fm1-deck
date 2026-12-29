@@ -15,7 +15,7 @@ function pump(){
     return URL.createObjectURL(new Blob([b],{type}));
    }).catch(()=>{imgs.delete(url);return ''}).finally(()=>{pending--;pump()}));
   }
-  imgs.get(url).then(src=>{if(src)img.src=src;else img.classList.add('missing')});
+  imgs.get(url).then(src=>{if(src){img.onerror=()=>{img.onerror=null;img.src='placeholder.svg'};img.src=src}});
  }
 }
 const watch=new IntersectionObserver(entries=>{
@@ -24,7 +24,7 @@ const watch=new IntersectionObserver(entries=>{
  }
  pump();
 },{rootMargin:'180px'});
-function covers(root){root.querySelectorAll('img[data-src]:not([src])').forEach(img=>watch.observe(img))}
+function covers(root){root.querySelectorAll('img[data-src][src="placeholder.svg"]').forEach(img=>watch.observe(img))}
 function parseEditor(html){
  const t=document.createElement('template');
  t.innerHTML=html;

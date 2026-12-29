@@ -6,6 +6,8 @@ use tauri::Manager;
 const SNAP: &str = include_str!("../../catalog.json");
 const QUERY: &[u8] = &[240, 0, 50, 69, 0, 0, 0, 64, 127, 247];
 mod backups;
+mod details;
+mod felucca;
 mod local;
 mod portal;
 mod reader;
@@ -450,6 +452,11 @@ fn message_locale() {
     assert_eq!(resolve(&[]), "en");
 }
 
+#[tauri::command]
+fn fullscreen(window:tauri::WebviewWindow)->Result<(),String>{
+    let active=window.is_fullscreen().map_err(|e|e.to_string())?;
+    window.set_fullscreen(!active).map_err(|e|e.to_string())
+}
 fn main() {
     if std::env::args().any(|a| a == "--compat") {
         std::env::set_var("WEBKIT_DISABLE_DMABUF_RENDERER", "1");
@@ -457,13 +464,23 @@ fn main() {
     let commands: Box<dyn Fn(tauri::ipc::Invoke<tauri::Wry>) -> bool + Send + Sync> =
         Box::new(tauri::generate_handler![
             system_language,
+            fullscreen,
+            details::release_details,
+            details::translate_description,
             reader::read_flash_id,
             reader::reader_ready,
+            reader::connection_report,
             backups::backups,
+            felucca::export_music,
+            transfer::live::felucca_status,
             backups::choose_folder,
             catalog,
             detect,
             portal::prepare_file,
+            portal::library::keep_release,
+            portal::library::list_releases,
+            portal::library::prepare_saved,
+            portal::library::forget_release,
             external,
             editor,
             artwork,

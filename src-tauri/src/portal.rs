@@ -1,3 +1,4 @@
+pub(super) mod library;
 use super::*;
 use std::sync::{
     atomic::{AtomicBool, AtomicU64, Ordering},
@@ -273,6 +274,28 @@ fn stage(f: Value, bytes: Vec<u8>, stock: bool, custom: bool) -> Result<Value, S
     Ok(summary)
 }
 
+fn acquire(
+    id: &str,
+    digest: &str,
+    version: &str,
+    progress: &tauri::ipc::Channel<String>,
+) -> Result<(Value, Vec<u8>, bool), String> {
+    let (f, bytes, stock) = if let Some((f, url)) = factory(id) {
+        let _ = progress.send("download".into());
+        let bytes = if id == "stock14" {
+            fetch_v14(url, progress)?
+        } else {
+            fetch(url, "16000000")?
+        };
+        (f, bytes, true)
+    } else {
+        let (f, bytes) = download(id, digest, version, progress)?;
+        (f, bytes, false)
+    };
+    let _ = progress.send("verify".into());
+
+    Ok((f, bytes, stock))
+}
 #[tauri::command]
 pub async fn prepare(
     id: String,
@@ -281,19 +304,7 @@ pub async fn prepare(
     progress: tauri::ipc::Channel<String>,
 ) -> Result<Value, String> {
     tauri::async_runtime::spawn_blocking(move || {
-        let (f, bytes, stock) = if let Some((f, url)) = factory(&id) {
-            let _ = progress.send("download".into());
-            let bytes = if id == "stock14" {
-                fetch_v14(url, &progress)?
-            } else {
-                fetch(url, "16000000")?
-            };
-            (f, bytes, true)
-        } else {
-            let (f, bytes) = download(&id, &digest, &version, &progress)?;
-            (f, bytes, false)
-        };
-        let _ = progress.send("verify".into());
+        let (f, bytes, stock) = acquire(&id, &digest, &version, &progress)?;
         stage(f, bytes, stock, false)
     })
     .await
@@ -344,7 +355,7 @@ pub async fn install(
     legacy_confirmed: bool,
     flash_id: String,
     progress: tauri::ipc::Channel<String>,
-) -> Result<String, String> {
+) -> Result<Value, String> {
     tauri::async_runtime::spawn_blocking(move || {
         let _lock = lock()?;
         let mut job = READY.lock().unwrap().take().ok_or("@deck:again")?;
@@ -361,6 +372,7 @@ pub async fn install(
         }
         ACTIVE.store(true, Ordering::SeqCst);
         let _guard = Guard;
+        let mut saved = Value::Null;
         if auto_backup {
             let _ = progress.send("backupBegin".into());
             if transfer::selected()? != job.port {
@@ -375,6 +387,7 @@ pub async fn install(
             let (report, back) = reader::session(app, true, None, socket, short, false, &progress)?;
             check_return(&report, &job.before, &job.product)?;
             job.port = back;
+            saved = report["saved"].clone();
             let _ = progress.send(format!(
                 "backupOK:{}",
                 report["saved"]["file"].as_str().unwrap_or_default()
@@ -384,7 +397,7 @@ pub async fn install(
         transfer::install(&job.port, &job.before, &job.product, &job.bytes, |s| {
             let _ = progress.send(s);
         })?;
-        Ok(job.product)
+        Ok(serde_json::json!({"id":job.product,"saved":saved}))
     })
     .await
     .map_err(|e| e.to_string())?

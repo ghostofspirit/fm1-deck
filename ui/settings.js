@@ -50,6 +50,8 @@ function swatches(){
 function localize(choice){
  language=choice==='auto'?systemLanguage:choice;
  document.documentElement.lang=language;
+ setView(localStorage.getItem('deck.view'));paintCompare();
+ el('deckRelease').textContent='';
  document.querySelectorAll('[data-i18n]').forEach(n=>n.textContent=t(n.dataset.i18n));
  el('language').options[0].textContent=t('system')+' · '+(systemLanguage==='ru'?'Русский':'English');
  el('dismiss').setAttribute('aria-label',t('done'));

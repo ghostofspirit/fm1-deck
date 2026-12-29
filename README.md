@@ -24,6 +24,31 @@ Browse firmware, play online demos and identify an M-VAVE FM-1 over USB MIDI on 
 - Create and verify a backup automatically before installation, save one manually or restore firmware and data from a previous backup.
 - Follow the system locale or select English or Russian. Choose from 17 themes including Nord.
 
+## Return to a saved firmware state
+
+1. Save your changes on the synth. Check the profile and version in **My FM-1**. If no profile exists, create a backup or read Flash ID and save the profile.
+2. Keep backups enabled before switching firmware. **My FM-1 → Saved states** shows the newest snapshot of each recognized version of this instrument in the selected folder. **Backups** keeps the full list.
+3. Check the date and contents. A restore replaces firmware, settings and projects together and requires a separate **RESTORE** confirmation. Deck saves the current state and checks unit ID, chip and factory data. It preserves the bootloader and skips writing if the rest already matches.
+4. After restart check the version and open a saved project. **Diagnostics** checks MIDI, the USB loader and access without writing. Keep power connected after a write error.
+
+Local history starts with 0.8.0 and keeps up to 200 events. Review rollback requires a backup for the same unit with a matching file name and SHA-256 in the selected folder. Existing snapshots do not imply past installs. Identical images are grouped without deleting any files.
+
+### Felucca projects
+
+For Felucca 1.8.5 and 1.8.6, **My FM-1 → Check projects via MIDI** shows tempo and occupied slots A–D without restarting. After a restore, Deck queries these values again and compares them with the backup. Slot occupancy alone cannot confirm the contents of a project. M-Flasher separately verifies the written sectors.
+
+Open **Backups → Backup contents** for Felucca 1.8.x to inspect autosave, tempo, four project slots and user presets. Unreadable records are marked separately. For supported 1.8.5 and 1.8.6 files, choose an active project and export a JSON music archive next to the backup. It also contains other project slots, settings, preset banks and user samples. Keep it private. An autosave or populated project slot is required.
+
+The Felucca editor's archive reader accepted the exported files. Import through the editor on hardware remains untested. Keep the original .bin and .json pair and any source samples.
+
+### Library and discovery
+
+- Choose **Save for offline use** on a card or ↓ for factory versions. **Offline** stores installers without personal projects. Each preparation checks size, model and SHA-256 again. Releases outside the current catalog require additional checks. Confirm removal twice to delete a local installer.
+- Compare up to three cards, create collections, sort by date added or release date, and follow available demo, video, editor and reference links.
+- **Release notes** reads the selected GitHub release on demand and caches the result. **Settings → Check for Deck updates** checks GitHub when requested. Installation of Deck updates remains manual.
+- Optional translation uses local Ollama on 127.0.0.1:11434 with an installed Qwen 2.5/3, Gemma 3, Llama 3.2 or Mistral model. Deck does not install models. Results are cached by text and language. Refer to the original for technical details.
+- Outside dialogs and input fields, use / for search, L for list or cards, F for favorites, B for backups and F11 for full screen.
+
 ## Installation
 
 Choose one package. The packages are unsigned. Download SHA256SUMS alongside your package and run `sha256sum --ignore-missing -c SHA256SUMS` to check the download.
@@ -31,14 +56,14 @@ Choose one package. The packages are unsigned. Download SHA256SUMS alongside you
 ### Fedora 45 · RPM
 
 ```sh
-sudo dnf install ./fm1-deck-0.7.1-1.fc45.x86_64.rpm
+sudo dnf install ./fm1-deck-0.8.0-1.fc45.x86_64.rpm
 fm1-deck
 ```
 
 ### Flatpak · GNOME Platform 51
 
 ```sh
-flatpak install --user ./fm1-deck-0.7.1-x86_64.flatpak
+flatpak install --user ./fm1-deck-0.8.0-x86_64.flatpak
 flatpak run studio.serotoninja.fm1deck
 ```
 

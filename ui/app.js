@@ -6,7 +6,7 @@ const categories=new Set(['synth','groove','drums','chords','tracker','other','d
 const genre=f=>[].concat(f.kind).map(k=>categories.has(k)?t(k):k).join(' · ');
 const pic=f=>{
  const url=f.card?new URL(f.card,base).href:f.page?'':base+'img/w0/'+encodeURIComponent(f.id)+'.webp';
- return '<img alt="'+esc(f.name)+'" '+(url?'data-src="'+esc(url)+'"':'class="missing"')+'>';
+ return '<img src="placeholder.svg" alt="'+esc(f.name)+'" '+(url?'data-src="'+esc(url)+'"':'')+'>';
 };
 const maker=f=>f.repo?link('https://github.com/'+f.repo,esc(f.author||f.repo)):esc(f.author);
 const demo=f=>link(f.play,t('play'),'on');
@@ -24,6 +24,7 @@ function render(){
  const q=el('query').value.trim().toLowerCase(),k=el('kind').value;
  list=data.filter(f=>(!k||[].concat(f.kind).includes(k))&&(!el('demo').classList.contains('on')||f.play)&&(!el('fav').classList.contains('on')||favs.has(f.id))&&[f.name,f.author,f.what,f.product,genre(f)].join(' ').toLowerCase().includes(q));
  if(el('sort').selectedIndex===1)list.sort((a,b)=>String(b.date||'').localeCompare(a.date||''));
+ if(el('sort').selectedIndex===3)list.sort((a,b)=>String(b.added||b.date||'').localeCompare(a.added||a.date||''));
  if(el('sort').selectedIndex===2)list.sort((a,b)=>(b.stars??-1)-(a.stars??-1));
  el('hero').hidden=!!q||!!k||el('fav').classList.contains('on')||el('demo').classList.contains('on');
  watch.disconnect();covers(el('hero'));
@@ -137,7 +138,7 @@ async function scan(force=false){
  const id=await call('detect',{list:false});
  identify(id);showDevice();
  }catch(e){resetProfile();connectedId=null;showDevice();statusKey='error';lastMidiError=e;status('MIDI · '+translateMessage(e))}
- finally{scanning=false;if(changed&&dialog.open){if(el('profilePanel'))chipPanel();else if(el('playWait'))guideNext();}const state=[connectedId,flashChip,installedVersion].join('|');if(data.length&&scan.last!==state){scan.last=state;render()}}
+ finally{scanning=false;if(changed&&dialog.open){if(el('instrument'))showInstrument();else if(el('profilePanel'))chipPanel();else if(el('playWait'))guideNext();}const state=[connectedId,flashChip,installedVersion].join('|');if(data.length&&scan.last!==state){scan.last=state;render()}}
 }
 let transferring=false;
 el('usb').onclick=()=>scan(true);

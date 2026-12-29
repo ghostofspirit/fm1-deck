@@ -1,6 +1,6 @@
 [package]
 name="fm1-deck"
-version="0.7.1"
+version="0.8.0"
 edition="2021"
 rust-version="1.91"
 license="GPL-3.0-only"
@@ -15,5 +15,7 @@ libc="0.2"
 gtk="0.19"
 tempfile="3"
 flate2="1"
+crc32fast="1"
+base64="0.21.7"
 [profile.release]
 strip=true

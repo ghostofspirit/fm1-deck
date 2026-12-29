@@ -121,7 +121,40 @@ fn run(tool: &Path, op: &str, path: &str, folder: Option<&Path>) -> Res<String> 
     Ok(String::from_utf8_lossy(&out.stdout).into_owned())
 }
 
-fn restore(tool: &Path, device: &str, dir: &Path, copy: &backups::CopyInfo) -> Res<()> {
+// These ranges are specific to the FM-1. Retain the current bootloader
+// and never replace the factory identity/calibration with different bytes.
+fn changed_sectors(live: &[u8], target: &[u8]) -> Res<usize> {
+    if live.len() != 0x100000 || target.len() != live.len() {
+        return Err("@deck:badBackup".into());
+    }
+    if live[0xff000..] != target[0xff000..] {
+        return Err("@deck:protectedMismatch".into());
+    }
+    Ok(live[0x4000..]
+        .chunks_exact(4096)
+        .zip(target[0x4000..].chunks_exact(4096))
+        .filter(|(a, b)| a != b)
+        .count())
+}
+fn verified_write(out: &str, expected: usize) -> bool {
+    let plan = format!("Writes {expected} sectors ({} KiB): ", expected * 4);
+    expected > 0
+        && out.lines().any(|line| line.starts_with(&plan))
+        && out.lines().any(|line| {
+            matches!(
+                line.trim(),
+                "Done: everything written was read back and matches"
+                    | "Done: everything written is verified (the chip's CRC32 matches)"
+            )
+        })
+}
+fn restore(
+    tool: &Path,
+    device: &str,
+    dir: &Path,
+    copy: &backups::CopyInfo,
+    sectors: usize,
+) -> Res<()> {
     // Stage exactly the bytes verified before entering download mode.
     let temp = tempfile::tempdir().map_err(|_| "@deck:folderError")?;
     let image = temp.path().join("verified.bin");
@@ -141,7 +174,7 @@ fn restore(tool: &Path, device: &str, dir: &Path, copy: &backups::CopyInfo) -> R
         .stdin(Stdio::null())
         .output()
         .map_err(|_| "@deck:restoreFailed")?;
-    if !out.status.success() {
+    if !out.status.success() || !verified_write(&String::from_utf8_lossy(&out.stdout), sectors) {
         return Err("@deck:restoreFailed".into());
     }
     Ok(())
@@ -316,6 +349,7 @@ pub(super) fn session(
         .into());
     }
     let _ = progress.send("readerCheck".into());
+    let mut sectors = 0;
     let result = (|| -> Res<(String, String, Value, String)> {
         let output = run(
             &tool,
@@ -339,17 +373,20 @@ pub(super) fn session(
             if fresh.chip != chip || fresh.unit != unit {
                 return Err("@deck:badBackup".into());
             }
+            if let Some(old) = &copy {
+                if old.unit != unit || old.chip != chip {
+                    return Err("@deck:otherUnit".into());
+                }
+                sectors = changed_sectors(&fresh.data, &old.data)?;
+            }
             saved = fresh.display;
         }
-        if let Some(old) = &copy {
-            if old.unit != unit || old.chip != chip {
-                return Err("@deck:otherUnit".into());
-            }
+        if let Some(old) = copy.as_ref().filter(|_| sectors > 0) {
             if target(root).as_ref() != Some(&device) {
                 return Err("@deck:connectionChanged".into());
             }
             let _ = progress.send("restoreWriting".into());
-            restore(&tool, &device.0, &dir, old)?;
+            restore(&tool, &device.0, &dir, old, sectors)?;
         }
         let firmware = output
             .lines()
@@ -379,7 +416,7 @@ pub(super) fn session(
         u32::from_str_radix(&chip[2..], 16).unwrap(),
     )));
     Ok((
-        serde_json::json!({"chip":chip,"unit":unit,"saved":saved,"firmware":firmware,"after":id,"restored":copy.is_some()}),
+        serde_json::json!({"chip":chip,"unit":unit,"saved":saved,"firmware":firmware,"after":id,"restored":sectors>0,"sectors":sectors}),
         back,
     ))
 }
@@ -403,6 +440,8 @@ test "$5" = --keep-bootloader
 test "$6" = --yes
 test "$7" = --backup-dir
 test -d "$8"
+echo 'Writes 1 sectors (4 KiB): 0x04000-0x04fff'
+echo 'Done: everything written was read back and matches'
 "#,
     )
     .unwrap();
@@ -414,6 +453,66 @@ test -d "$8"
         chip: String::new(),
         display: Value::Null,
     };
-    restore(&tool, "fake", folder.path(), &copy).unwrap();
-    assert!(restore(&tool, "wrong", folder.path(), &copy).is_err());
+    restore(&tool, "fake", folder.path(), &copy, 1).unwrap();
+    assert!(restore(&tool, "wrong", folder.path(), &copy, 1).is_err());
+}
+
+#[test]
+fn restore_ranges_and_evidence() {
+    let source = vec![42u8; 0x100000];
+    let mut target = source.clone();
+    target[0x3fff] = 0;
+    assert_eq!(changed_sectors(&source, &target), Ok(0));
+    target[0x4000] = 0;
+    target[0x4001] = 0;
+    target[0xfefff] = 0;
+    assert_eq!(changed_sectors(&source, &target), Ok(2));
+    target[0xff000] = 0;
+    assert!(changed_sectors(&source, &target).is_err());
+    assert!(changed_sectors(&[], &[]).is_err());
+    assert!(!verified_write(
+        "Nothing to write: the flash already holds this.",
+        1
+    ));
+    assert!(!verified_write(
+        "Writes 2 sectors (8 KiB): 0x04000-0x05fff",
+        2
+    ));
+    let msg="Writes 2 sectors (8 KiB): 0x04000-0x05fff\nDone: everything written is verified (the chip's CRC32 matches)";
+    assert!(verified_write(msg, 2));
+    assert!(!verified_write(msg, 3));
+}
+
+// Passive Linux diagnostics. This USB loader is shared by other devices;
+// its descriptor must never be treated as proof of the connected model.
+#[tauri::command]
+pub fn connection_report() -> Value {
+    let mut loaders = 0;
+    let mut accessible = 0;
+    for item in fs::read_dir("/sys/bus/usb/devices")
+        .into_iter()
+        .flatten()
+        .flatten()
+    {
+        if item.file_name().to_string_lossy().contains(':') {
+            continue;
+        }
+        let Ok(path) = item.path().canonicalize() else {
+            continue;
+        };
+        if attr(&path, "idVendor") != "4c4a" || attr(&path, "idProduct") != "8057" {
+            continue;
+        }
+        loaders += 1;
+        if let Some((scsi, usb)) = target(&path) {
+            let path = if flatpak() { usb } else { scsi };
+            if let Ok(p) = std::ffi::CString::new(path) {
+                // Only query access flags. Never open a transport or send a command.
+                if unsafe { libc::access(p.as_ptr(), libc::R_OK | libc::W_OK) } == 0 {
+                    accessible += 1
+                }
+            }
+        }
+    }
+    serde_json::json!({"loaders":loaders,"available":accessible,"reader":helper().is_ok(),"flatpak":flatpak()})
 }

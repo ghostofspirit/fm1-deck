@@ -1,4 +1,43 @@
 'use strict';
+function savedAt(row){
+ const value=String(row.saved||'');
+ const match=/^(\d{4})(\d\d)(\d\d)-(\d\d)(\d\d)(\d\d)$/.exec(value);
+ if(!match)return row.file;
+ const [,y,m,d,h,min,s]=match;
+ return (language==='ru'?d+'.'+m+'.'+y:y+'-'+m+'-'+d)+' · '+h+':'+min+':'+s;
+}
+function backupContents(row){
+ const c=row.content;
+ if(!c)return '';
+ const project=(title,p)=>'<div><span>'+esc(title)+'</span><b>'+(!p?t('slotEmpty'):p.unknown?t('unreadable'):(p.name?esc(p.name)+' · ':'')+p.bpm+' BPM')+'</b></div>';
+ return '<div class="snapshotContents">'+project(t('autosave'),c.autosave)+c.projects.map((p,i)=>project(t('projectSlot')+' '+slotLetter(i),p)).join('')+
+ '<div><span>'+t('userPresets')+'</span><b>'+c.presets.length+(c.partial?' · '+t('partialBank'):'')+'</b></div>'+
+ c.presets.map(p=>'<div><span>U'+String(p.slot).padStart(2,'0')+'</span><b>'+esc(p.name)+'</b></div>').join('')+'</div>';
+}
+function snapshotDetail(row){
+ return '<strong>'+esc(row.firmware)+'</strong><p>'+esc(savedAt(row))+' · '+esc(row.chip)+'</p>'+backupContents(row)+
+ '<details class="proof"><summary>'+t('proof')+'</summary><p class="digest">'+esc(row.file)+'<br>SHA-256 '+esc(row.sha)+'</p></details>';
+}
+function backupRow(row,ready){
+ const item=document.createElement('div');
+ item.className='backupRow';
+ const mismatch=!!(unitKey&&row.unit!==unitKey||directChip&&row.chip!==directChip);
+ const head=document.createElement('div');
+ head.className='line';
+ head.innerHTML='<div><strong>'+esc(row.bad?row.file:row.firmware||row.file)+'</strong><small>'+esc(row.bad?t('badBackup'):savedAt(row)+' · '+row.chip)+'</small></div>';
+ item.append(head);
+ if(row.bad)return item;
+ const details=document.createElement('details');
+ details.innerHTML='<summary>'+t(row.content?'contents':'proof')+'</summary>'+backupContents(row)+'<p class="digest">'+esc(row.file)+'<br>SHA-256 '+esc(row.sha)+'</p>';
+ if(row.content&&/^FELUCCA v1\.8\.[56]$/.test(row.firmware))details.insertBefore(exportPanel(row),details.lastChild);
+ item.append(details);
+ const review=document.createElement('button');
+ review.textContent=t('reviewRestore');review.disabled=!ready||mismatch;
+ review.onclick=()=>readerDialog('restore',row,row.dir);
+ head.append(review);
+ if(mismatch){const message=document.createElement('p');message.textContent=t('otherUnit');item.append(message)}
+ return item;
+}
 async function showBackups(){
  modal(t('backupMenu'),'<p>'+t('backupWhy')+'</p><div id="backupList">'+t('checking')+'</div>');
  const box=el('backupList');
@@ -11,19 +50,46 @@ async function showBackups(){
   el('makeCopy').disabled=!ready;
   el('makeCopy').onclick=()=>readerDialog('backup',null,dir);
   el('folder').onclick=async()=>{
-   try{if(await call('choose_folder'))showBackups()}catch(e){box.textContent=translateMessage(e)}
+   try{if(await call('choose_folder'))showBackups()}catch(e){if(box.isConnected)box.textContent=translateMessage(e)}
   };
+  const groups=new Map();
   for(const row of rows){
-   const item=document.createElement('div');item.className='stockRow';
-   const mismatch=directChip&&unitKey&&row.unit!==unitKey;
-   item.innerHTML='<div><strong>'+esc(row.file)+'</strong><small>'+esc(row.bad?t('badBackup'):mismatch?t('otherUnit'):row.chip+' · '+row.firmware)+'</small></div>';
-   if(!row.bad){
-    const digest=document.createElement('small');digest.className='digest';digest.textContent='SHA-256 '+row.sha;item.firstChild.append(digest);
-    const review=document.createElement('button');review.textContent=t('reviewRestore');review.disabled=!ready||!!mismatch;
-    review.onclick=()=>readerDialog('restore',row,dir);item.append(review);
+   const key=row.bad?row.file:[row.unit,row.chip,row.sha].join('/');
+   if(!groups.has(key))groups.set(key,[]);
+   groups.get(key).push({...row,dir});
+  }
+  for(const [row,...duplicates] of groups.values()){
+   const item=backupRow(row,ready);
+   if(duplicates.length){
+    const same=document.createElement('details');
+    same.innerHTML='<summary>'+t('sameData',{n:duplicates.length})+'</summary>';
+    for(const dup of duplicates)same.append(backupRow(dup,ready));
+    item.append(same);
    }
    box.append(item);
   }
  }catch(e){box.textContent=translateMessage(e)}
 }
 el('backups').onclick=showBackups;
+function exportPanel(row){
+ const area=document.createElement('div');area.className='musicExport';
+ const select=document.createElement('select');
+ select.setAttribute('aria-label',t('activeSlot'));
+ [row.content.autosave,...row.content.projects].forEach((project,i)=>{
+  if(project?.bpm)select.add(new Option((i?t('projectSlot')+' '+slotLetter(i-1):t('autosave'))+' · '+project.bpm+' BPM',String(i)));
+ });
+ if(!select.options.length)return area;
+ const intro=document.createElement('p');intro.textContent=t('exportInfo');
+ const controls=document.createElement('div');controls.className='line';controls.append(select);
+ const result=document.createElement('p');result.className='digest';result.setAttribute('role','status');
+ const button=instrumentButton(controls,t('exportMusic'),async()=>{
+  button.disabled=select.disabled=true;
+  try{
+   result.textContent=await call('export_music',{file:row.file,sha:row.sha,slot:Number(select.value)});
+  }catch(e){result.textContent=translateMessage(e)}
+  finally{button.disabled=select.disabled=false}
+ });
+ select.onchange=()=>result.textContent='';
+ area.append(intro,controls,result);
+ return area;
+}

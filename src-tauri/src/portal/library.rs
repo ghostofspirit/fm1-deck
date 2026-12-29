@@ -1,0 +1,198 @@
+// Download only on request. Store each release independently of the volatile catalog
+// cache. A digest names a record, never an arbitrary path passed by a webview.
+use super::*;
+use std::io::Write;
+use std::path::{Path, PathBuf};
+const ERROR: &str = "@deck:libraryError";
+const CORRUPT: &str = "@deck:corruptRelease";
+fn folder(app: &tauri::AppHandle) -> Result<PathBuf, String> {
+    Ok(app
+        .path()
+        .app_data_dir()
+        .map_err(|_| ERROR)?
+        .join("releases"))
+}
+fn key(sha: &str) -> Result<&str, String> {
+    if sha.len() == 64
+        && sha
+            .bytes()
+            .all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase())
+    {
+        Ok(sha)
+    } else {
+        Err(CORRUPT.into())
+    }
+}
+fn write_file(dir: &Path, name: &str, bytes: &[u8]) -> Result<(), String> {
+    let mut tmp = tempfile::NamedTempFile::new_in(dir).map_err(|_| ERROR)?;
+    tmp.write_all(bytes).map_err(|_| ERROR)?;
+    tmp.as_file().sync_all().map_err(|_| ERROR)?;
+    tmp.persist(dir.join(name)).map_err(|_| ERROR)?;
+    Ok(())
+}
+fn store(dir: &Path, f: &Value, bytes: &[u8]) -> Result<Value, String> {
+    let digest = key(f["sha256"].as_str().ok_or(CORRUPT)?)?;
+    check(bytes, f)?;
+    let id = f["id"].as_str().ok_or(CORRUPT)?;
+    if let Some((known, _)) = factory(id) {
+        if *f != known {
+            return Err(CORRUPT.into());
+        }
+    } else {
+        package(f)?;
+    }
+    fs::create_dir_all(dir).map_err(|_| ERROR)?;
+    let meta = serde_json::to_vec(f).map_err(|_| ERROR)?;
+    if meta.len() > 65536 {
+        return Err(ERROR.into());
+    }
+    write_file(dir, &format!("{digest}.fwsc"), bytes)?;
+    write_file(dir, &format!("{digest}.json"), &meta)?;
+    Ok(summary(f))
+}
+fn summary(f: &Value) -> Value {
+    serde_json::json!({"id":f["id"],"name":f["name"],"product":f["product"],"version":f["version"],"sha256":f["sha256"],"size":f["size"],"stock":f["id"].as_str().and_then(factory).is_some()})
+}
+fn read_bytes(path: &Path, max: u64) -> Result<Vec<u8>, String> {
+    let m = fs::symlink_metadata(path).map_err(|_| CORRUPT)?;
+    if !m.is_file() || m.len() > max {
+        return Err(CORRUPT.into());
+    }
+    fs::read(path).map_err(|_| CORRUPT.into())
+}
+fn load(dir: &Path, digest: &str) -> Result<(Value, Vec<u8>, bool), String> {
+    key(digest)?;
+    let meta = read_bytes(&dir.join(format!("{digest}.json")), 65536)?;
+    let f: Value = serde_json::from_slice(&meta).map_err(|_| CORRUPT)?;
+    if f["sha256"] != digest {
+        return Err(CORRUPT.into());
+    }
+    let id = f["id"].as_str().ok_or(CORRUPT)?;
+    let stock = if let Some((known, _)) = factory(id) {
+        if f != known {
+            return Err(CORRUPT.into());
+        }
+        true
+    } else {
+        package(&f)?;
+        // A non-stock package may not impersonate a stock release.
+        if STOCK.iter().any(|r| r.1 == f["product"] || r.3 == digest) {
+            return Err(CORRUPT.into());
+        }
+        false
+    };
+    let bytes = read_bytes(&dir.join(format!("{digest}.fwsc")), 16000000)?;
+    check(&bytes, &f)?;
+    Ok((f, bytes, stock))
+}
+#[tauri::command]
+pub async fn keep_release(
+    app: tauri::AppHandle,
+    id: String,
+    digest: String,
+    version: String,
+    progress: tauri::ipc::Channel<String>,
+) -> Result<Value, String> {
+    let dir = folder(&app)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        let (f, bytes, _) = acquire(&id, &digest, &version, &progress)?;
+        store(&dir, &f, &bytes)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+#[tauri::command]
+pub async fn list_releases(app: tauri::AppHandle) -> Result<Vec<Value>, String> {
+    let dir = folder(&app)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        let mut rows = vec![];
+        if dir.exists() {
+            for p in fs::read_dir(&dir).map_err(|_| ERROR)?.flatten() {
+                let path = p.path();
+                if path.extension().is_none_or(|ext| ext != "json") {
+                    continue;
+                }
+                let Some(sha) = path
+                    .file_stem()
+                    .and_then(|f| f.to_str())
+                    .and_then(|f| key(f).ok())
+                else {
+                    continue;
+                };
+                rows.push(match load(&dir, sha) {
+                    Ok((f, _, _)) => summary(&f),
+                    Err(_) => serde_json::json!({"bad":true,"sha256":sha}),
+                })
+            }
+        }
+        Ok(rows)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+#[tauri::command]
+pub async fn prepare_saved(app: tauri::AppHandle, digest: String) -> Result<Value, String> {
+    let dir = folder(&app)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        let (f, bytes, stock) = load(&dir, &digest)?;
+        // A saved release keeps its pinned hash after a catalog refresh.
+        // If a non-stock record is no longer recognised, require explicit trust.
+        let catalog: Value = serde_json::from_str(&cached(&app)).unwrap_or_default();
+        let same =
+            local_match(&catalog, f["id"].as_str().unwrap_or_default(), &digest).is_ok_and(|r| {
+                r["product"] == f["product"] && r["version"] == f["version"] && package(&r).is_ok()
+            });
+        let custom = !stock && !same;
+        if custom && local::inspect(&bytes, &digest).is_none() {
+            return Err("@deck:invalidLocal".into());
+        }
+        stage(f, bytes, stock, custom)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+#[tauri::command]
+pub fn forget_release(app: tauri::AppHandle, digest: String) -> Result<(), String> {
+    let dir = folder(&app)?;
+    key(&digest)?;
+    for ext in ["fwsc", "json"] {
+        match fs::remove_file(dir.join(format!("{digest}.{ext}"))) {
+            Ok(()) => (),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => (),
+            Err(_) => return Err(ERROR.into()),
+        }
+    }
+    Ok(())
+}
+#[test]
+fn rejects_paths_and_wrong_files() {
+    let dir = tempfile::tempdir().unwrap();
+    let digest = "b".repeat(64);
+    for id in ["../bad", &".".repeat(64), &"F".repeat(64), ""] {
+        assert!(load(dir.path(), id).is_err())
+    }
+    let path = dir.path().join(format!("{digest}.json"));
+    let (meta, _) = factory("stock16").unwrap();
+    fs::write(&path, meta.to_string()).unwrap();
+    assert!(load(dir.path(), &digest).is_err());
+    assert!(store(dir.path(), &meta, b"bad").is_err());
+}
+
+#[test]
+fn round_trip_and_tamper() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut raw = vec![0u8; 4096];
+    for i in 0..20 {
+        raw[48 * i + 47] = b"FM-1_918".get(i).map_or(125, |b| b + i as u8 + 1);
+    }
+    let digest = format!("{:x}", Sha256::digest(&raw));
+    let f = serde_json::json!({"id":"test","pkg":"fw/test.fwsc","devices":["m-vave-fm-1"],"product":"FM-1_918","chip":"new","beta":false,"size":4096,"sha256":digest});
+    store(dir.path(), &f, &raw).unwrap();
+    let (meta, bytes, stock) = load(dir.path(), &digest).unwrap();
+    assert_eq!(meta, f);
+    assert_eq!(bytes, raw);
+    assert!(!stock);
+    raw[12] ^= 1;
+    fs::write(dir.path().join(format!("{digest}.fwsc")), raw).unwrap();
+    assert!(load(dir.path(), &digest).is_err());
+}

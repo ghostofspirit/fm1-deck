@@ -28,6 +28,7 @@ function showFactory(){
   '<div class="stockRow"><div><strong>'+f.version+(f.product===connectedId?' · '+t('installedVersion'):hasUpdate(f)?' · '+t('newer'):'')+'</strong><small>'+t(f.id==='stock16'?'factoryLatest':f.id==='stock09'?'archive09':f.id==='stock14'?'legacy':'factoryOriginal')+' · '+f.product+(restricted(f.product)?' · '+t('blockedChip'):'')+'</small></div><button class="fileChoice">'+t('fileChoice')+'</button><button class="on webChoice">'+t('portalChoice')+'</button></div>'
  ).join('')+'<p>'+link('https://www.m-vave.com/product?id=fm-1',t('vendor')+' ↗')+'</p>');
  dialog.querySelectorAll('.stockRow').forEach((row,i)=>{
+  const keep=keepButton(factoryReleases[i],true);row.append(keep);
   if(restricted(factoryReleases[i].product))row.querySelectorAll('button').forEach(b=>b.disabled=true);
   row.querySelector('.webChoice').onclick=()=>prepareFlash(factoryReleases[i]);
   row.querySelector('.fileChoice').onclick=()=>chooseFile(factoryReleases[i]);
@@ -36,8 +37,10 @@ function showFactory(){
 function show(f){
  const options=f.editorOnly?'':('<div id="options" class="line">'+(canFlash(f)?'<button class="on" id="portal">'+t(hasUpdate(f)?'updateNow':'portalChoice')+'</button>':'')+'<button id="local">'+t('fileChoice')+'</button></div>');
  modal(f.name,'<p>'+maker(f)+' · '+esc(f.version)+' · '+esc(f.lic||genre(f))+'</p>'+versionBadge(f,true)+pic(f)+badge(f)+stats(f)+options+
-  '<p id="notice">'+t(f.editorOnly?'notVerified':canFlash(f)?'explain':'unsupported')+'</p><p>'+esc(f.what)+'</p><div class="line">'+demo(f)+link(f.release,t('release'))+link(f.page||base+'#fw-'+encodeURIComponent(f.id),f.page?'FM1 Editor':'Hub')+'<button id="save" aria-label="'+t('favorite')+'">'+heart(f)+'</button></div>');
+  '<p id="notice">'+t(f.editorOnly?'notVerified':canFlash(f)?'explain':'unsupported')+'</p><p id="descriptionText">'+esc(f.what)+'</p><div class="line" id="detailTools"></div><div class="line">'+demo(f)+link(f.release,t('release'))+link(f.page||base+'#fw-'+encodeURIComponent(f.id),f.page?'FM1 Editor':'Hub')+'<button id="save" aria-label="'+t('favorite')+'">'+heart(f)+'</button></div>');
+ detailTools(f);
  el('save').onclick=()=>{toggle(f);el('save').textContent=heart(f)};
+ if(el('portal'))el('options').append(keepButton(f));
  if(el('portal'))el('portal').onclick=()=>prepareFlash(f);
  if(el('local'))el('local').onclick=()=>chooseFile(f);
 }
@@ -62,19 +65,22 @@ function progressStep(step,message){
  }
  el('notice').textContent=translateMessage(message);
 }
-async function prepareFlash(f,file=null){
+async function prepareFlash(f,file=null,offline=false){
  if(preparing||transferring)return;
  preparing=true;
  const token=++flow;
  const current=()=>dialog.open&&token===flow;
- const steps=[file?'localSource':'download','check','confirmation','writing','restart'];
+ const steps=[offline?'library':file?'localSource':'download','check','confirmation','writing','restart'];
  modal(f?f.name+' '+(f.version||''):t('fromFile'),
   '<div class="fileSource"></div><progress id="progress" max="5" value="0"></progress><div id="steps">'+steps.map(k=>'<span>'+t(k)+'</span>').join('')+'</div><p role="status" id="notice"></p><div id="approval"></div>');
- dialog.querySelector('.fileSource').textContent=file?file.name:f.stock?t('factoryTag'):'The Firmware Hub';
+ dialog.querySelector('.fileSource').textContent=offline?t('library'):file?file.name:f.stock?t('factoryTag'):'The Firmware Hub';
  const approval=el('approval');
  try{
   let job;
-  if(file){
+  if(offline){
+   progressStep(1,t('offlineMatch'));
+   job=await call('prepare_saved',{digest:f.sha256});
+  }else if(file){
    if(file.size>16000000)throw Error(t('tooBig'));
    progressStep(0,t('readFile'));
    const buf=await file.arrayBuffer();
@@ -111,6 +117,7 @@ async function prepareFlash(f,file=null){
   const actual=currentFw&&job.before===connectedId&&currentVersion(currentFw);
   const from=actual?currentFw.name+' '+actual:job.before;
   const to=job.custom?job.product:job.name+' '+job.version;
+  job.from=from;job.to=to;
   approval.innerHTML='<strong>'+esc(from)+' → '+esc(to)+'</strong>'+
     (job.custom?'<label class="legacy"><input id="custom" type="checkbox"> '+t('trustFile')+'</label>':'')+
     '<div class="backupOption"><label class="legacy"><input id="autoBackup" type="checkbox" checked> '+t('autoCopy')+'</label><small id="backupHint">'+t('autoHelp')+'</small></div>'+
@@ -150,7 +157,7 @@ async function prepareFlash(f,file=null){
    el('notice').textContent=translateMessage(err);
    el('progress').classList.add('stopped');
    approval.innerHTML='<p>'+t('notInstalled')+'</p><button id="retry">'+t('tryAgain')+'</button>';
-   el('retry').onclick=()=>file?chooseFile(f):prepareFlash(f);
+   el('retry').onclick=()=>file?chooseFile(f):prepareFlash(f,null,offline);
   }
  }finally{if(current())preparing=false}
 }
@@ -180,10 +187,12 @@ async function writeFlash(job,confirmation,approval){
  el('close').disabled=true;
  progressStep(autoBackup?2:3,t(autoBackup?'autoCopy':'recheck'));
  try{
-  const id=await call('install',{ticket:job.ticket,confirmation,legacyConfirmed,flashId,customConfirmed,autoBackup,progress});
+  const {id,saved}=await call('install',{ticket:job.ticket,confirmation,legacyConfirmed,flashId,customConfirmed,autoBackup,progress});
+  recordAction('installed',saved?.firmware||job.from,job.to,saved,unitKey);
   progressStep(5,t('completed')+id+'.');
   approval.textContent=copy;
  }catch(err){
+  if(started)recordAction('incomplete',job.from,job.to,null,unitKey);
   el('notice').textContent=(started?t('unconfirmed'):'')+translateMessage(err);
   approval.textContent=(copy?copy+' · ':'')+t(started?'retryWarning':autoBackup?'copyFailed':'notInstalled');
  }finally{
