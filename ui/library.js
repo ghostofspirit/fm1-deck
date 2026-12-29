@@ -33,6 +33,7 @@ async function showLibrary(){
      (row.bad?'':'<small>'+esc(row.product)+' · '+metric(row.size)+t('bytes')+'</small>')+
      '<details class="proof"><summary>SHA-256</summary><p class="digest">'+esc(row.sha256)+'</p></details></div>';
    if(!row.bad){
+    if(!row.stock)instrumentButton(entry,t('play'),()=>openStudio({...row,savedOffline:true}));
     const blocked=restricted(row.product);
     instrumentButton(entry,blocked?t('blockedChip'):t('flash'),()=>prepareFlash(row,null,true),!blocked).disabled=!!blocked;
    }

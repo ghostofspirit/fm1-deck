@@ -9,7 +9,7 @@ const pic=f=>{
  return '<img src="placeholder.svg" alt="'+esc(f.name)+'" '+(url?'data-src="'+esc(url)+'"':'')+'>';
 };
 const maker=f=>f.repo?link('https://github.com/'+f.repo,esc(f.author||f.repo)):esc(f.author);
-const demo=f=>link(f.play,t('play'),'on');
+const demo=f=>playAction(f,true);
 const favs=new Set(JSON.parse(localStorage.fm1fav||'[]'));
 let data=[],list=[],num=0,slide=0,stamp='',scanning=false;
 function heart(f){return favs.has(f.id)?'♥':'♡'}
@@ -18,11 +18,13 @@ const metric=n=>Number.isFinite(n)?n.toLocaleString(language==='ru'?'ru-RU':'en-
 const stats=f=>'<div class="stats"><b title="'+t('installTip')+'">↓ '+metric(f.installs)+t('installUnit')+'</b><b title="'+t('stars')+'">★ '+metric(f.stars)+'</b></div>';
 function feature(){
  const f=data[slide];el('hero').innerHTML='<div><small>'+t('pick')+'　 /　 '+esc(genre(f))+'</small><h1>'+esc(f.name)+'</h1><p>'+esc(f.what?.slice(0,175))+(f.what?.length>175?'…':'')+'</p><div class="line">'+demo(f)+'<button>'+t('details')+'</button><button aria-label="'+t('back')+'">←</button><button aria-label="'+t('forward')+'">→</button></div></div>'+pic(f);covers(el('hero'));
+ enterView(el('hero'));
  el('hero').querySelectorAll('button').forEach((b,i)=>b.onclick=()=>{if(!i)return show(f);slide=(slide+(i===1?-1:1)+data.length)%data.length;feature()});
 }
 function render(){
+ if(session?.button)endSound();
  const q=el('query').value.trim().toLowerCase(),k=el('kind').value;
- list=data.filter(f=>(!k||[].concat(f.kind).includes(k))&&(!el('demo').classList.contains('on')||f.play)&&(!el('fav').classList.contains('on')||favs.has(f.id))&&[f.name,f.author,f.what,f.product,genre(f)].join(' ').toLowerCase().includes(q));
+ list=data.filter(f=>(!k||[].concat(f.kind).includes(k))&&(!el('demo').classList.contains('on')||f.play||studioEligible(f))&&(!el('fav').classList.contains('on')||favs.has(f.id))&&[f.name,f.author,f.what,f.product,genre(f)].join(' ').toLowerCase().includes(q));
  if(el('sort').selectedIndex===1)list.sort((a,b)=>String(b.date||'').localeCompare(a.date||''));
  if(el('sort').selectedIndex===3)list.sort((a,b)=>String(b.added||b.date||'').localeCompare(a.added||a.date||''));
  if(el('sort').selectedIndex===2)list.sort((a,b)=>(b.stars??-1)-(a.stars??-1));
@@ -40,8 +42,8 @@ function more(){
  for(const f of list.slice(num,num+24)){
  const a=document.createElement('article');
  const upgrade=hasUpdate(f);
- a.innerHTML='<button>'+pic(f)+'<span>'+esc(f.name)+'</span><small>'+esc(genre(f))+'</small></button><button class="heart" aria-label="'+t('favorite')+'">'+heart(f)+'</button><small>'+maker(f)+'</small>'+versionBadge(f)+badge(f)+stats(f)+'<div class="actions">'+link(f.play,t('demo'))+(!canFlash(f)?'<button class="overview">'+t('details')+'</button>':'<button class="flash" title="'+t('prepareTip')+'">'+t(upgrade?'updateNow':'flash')+'</button>')+'</div>';
- a.firstChild.onclick=()=>show(f);
+ a.innerHTML='<button>'+pic(f)+'<span>'+esc(f.name)+'</span><small>'+esc(genre(f))+'</small></button><button class="heart" aria-label="'+t('favorite')+'">'+heart(f)+'</button><small>'+maker(f)+'</small>'+versionBadge(f)+badge(f)+stats(f)+'<div class="actions">'+playAction(f)+(!canFlash(f)?'<button class="overview">'+t('details')+'</button>':'<button class="flash" title="'+t('prepareTip')+'">'+t(upgrade?'updateNow':'flash')+'</button>')+'</div>';
+ a.firstChild.onclick=()=>show(f);listenButton(a,f);
  a.querySelector('.heart').onclick=()=>toggle(f);
  if(canFlash(f))a.querySelector('.flash').onclick=()=>prepareFlash(f);
  else a.querySelector('.overview').onclick=()=>show(f);
@@ -110,6 +112,7 @@ el('compatible').onclick=e=>{
  btn.setAttribute('aria-pressed',String(active));btn.classList.toggle('on',active);render();
 };
 function showDevice(){
+ syncAccent();
  const button=el('current');
  button.hidden=true;
  el('chip').hidden=false;

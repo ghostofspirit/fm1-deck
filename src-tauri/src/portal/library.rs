@@ -196,3 +196,142 @@ fn round_trip_and_tamper() {
     fs::write(dir.path().join(format!("{digest}.fwsc")), raw).unwrap();
     assert!(load(dir.path(), &digest).is_err());
 }
+
+// Keep at most twelve verified preview packages. The offline library and
+// installation path never trust a preview cache hit.
+fn cache_preview(dir: &Path, digest: &str, data: &[u8]) -> Result<(), String> {
+    fs::create_dir_all(dir).map_err(|_| ERROR)?;
+    write_file(dir, &format!("{digest}.fwsc"), data)?;
+    let mut files: Vec<_> = fs::read_dir(dir)
+        .map_err(|_| ERROR)?
+        .flatten()
+        .filter_map(|e| {
+            let path = e.path();
+            let name = path.file_name()?.to_str()?.strip_suffix(".fwsc")?;
+            key(name).ok()?;
+            let meta = path.symlink_metadata().ok()?;
+            meta.is_file().then_some((meta.modified().ok()?, path))
+        })
+        .collect();
+    files.sort_unstable_by(|a, b| b.cmp(a));
+    for (_, file) in files.into_iter().skip(12) {
+        let _ = fs::remove_file(file);
+    }
+    Ok(())
+}
+#[test]
+fn preview_cache_is_bounded() {
+    let dir = tempfile::tempdir().unwrap();
+    for i in 0..15 {
+        cache_preview(dir.path(), &format!("{i:064x}"), &[1; 1000]).unwrap()
+    }
+    assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 12);
+}
+
+// Some connections repeatedly stall after the first few KiB. Only a
+// partially received, timed-out download is eligible for a bounded resume.
+// Never use the bytes until the complete package passes check().
+fn preview_download(url: &str, size: usize, notify: impl Fn(u8)) -> Result<Vec<u8>, String> {
+    let fail = "@deck:unavailable";
+    let started = Instant::now();
+    let mut bytes = Vec::new();
+    for _ in 0..=64 {
+        let start = bytes.len();
+        let limit = if start == 0 {
+            size
+        } else {
+            (size - start).min(16384)
+        };
+        let remaining = 120u64.saturating_sub(started.elapsed().as_secs());
+        if remaining == 0 {
+            break;
+        }
+        let mut req = Command::new("curl");
+        req.args([
+            "-q",
+            "-fsS",
+            "--connect-timeout",
+            "10",
+            "--speed-limit",
+            "128",
+            "--speed-time",
+            "5",
+            "--max-time",
+            &remaining.to_string(),
+            "--max-filesize",
+            &limit.to_string(),
+        ]);
+        if start > 0 {
+            req.args(["--range", &format!("{}-{}", start, start + limit - 1)]);
+        }
+        let response = req.arg(url).output().map_err(|_| fail)?;
+        if response.stdout.is_empty() || response.stdout.len() > limit {
+            return Err(fail.into());
+        }
+        if response.status.success() {
+            if response.stdout.len() != limit {
+                return Err(fail.into());
+            }
+        } else if start != 0
+            || response.status.code() != Some(28)
+            || response.stdout.len() < 4096
+            || size - response.stdout.len() > 64 * 16384
+        {
+            return Err(fail.into());
+        }
+        bytes.extend(response.stdout);
+        if bytes.len() == size {
+            return Ok(bytes);
+        }
+        notify((100 * bytes.len() / size) as u8);
+    }
+    Err(fail.into())
+}
+
+// Fetch only a catalog package with a matching digest, or use a verified
+// local copy. Preview never stages an install or queries the device.
+#[tauri::command]
+pub async fn preview_package(
+    app: tauri::AppHandle,
+    id: String,
+    digest: String,
+    version: String,
+    progress: tauri::ipc::Channel<u8>,
+) -> Result<tauri::ipc::Response, String> {
+    let dir = folder(&app)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        key(&digest)?;
+        if let Ok((meta, bytes, _)) = load(&dir, &digest) {
+            if meta["id"] == id && meta["version"] == version {
+                return Ok(tauri::ipc::Response::new(bytes));
+            }
+        }
+        let raw: Value = serde_json::from_str(&cached(&app)).map_err(|_| CORRUPT)?;
+        let f = raw["firmwares"]
+            .as_array()
+            .and_then(|a| {
+                a.iter()
+                    .find(|f| f["id"] == id && f["version"] == version && f["sha256"] == digest)
+            })
+            .ok_or("@deck:changed")?;
+        let url = package(f)?;
+        let cache = app
+            .path()
+            .app_cache_dir()
+            .map_err(|_| ERROR)?
+            .join("previews");
+        if let Ok(b) = read_bytes(&cache.join(format!("{digest}.fwsc")), 16000000) {
+            if check(&b, f).is_ok() {
+                return Ok(tauri::ipc::Response::new(b));
+            }
+        }
+        let bytes = preview_download(&url, f["size"].as_u64().ok_or(CORRUPT)? as usize, |pct| {
+            let _ = progress.send(pct);
+        })?;
+        check(&bytes, f)?;
+        let _ = cache_preview(&cache, &digest, &bytes);
+        Ok(tauri::ipc::Response::new(bytes))
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}

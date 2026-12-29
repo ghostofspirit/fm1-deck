@@ -204,3 +204,19 @@ article .versionTag{padding:7px 15px 0}
 .coldHelp b{font-size:15px;line-height:1.4}
 .coldHelp p{margin-bottom:0;color:var(--ink)}
 #restoreReport .synthCard p{margin-bottom:0}
+.prefSwitch{display:grid;grid-template-columns:20px 1fr;gap:4px 10px;margin:17px 0;cursor:pointer;line-height:1.35}
+.prefSwitch small{grid-column:2;font:13px/1.45 'Noto Sans',sans-serif;letter-spacing:0;color:var(--muted)}
+#deckRelease .line{margin:8px 0}
+#updateBadge{background:var(--accent);color:var(--bg);border-radius:50%;width:18px;height:18px}
+#comparison{margin-bottom:18px;max-height:62dvh}
+#comparison tr:nth-child(n+4):nth-child(-n+7){background:var(--tint)}
+#comparison tr:nth-child(n+4):nth-child(-n+7) td{font-weight:bold}
+@media(prefers-reduced-motion:no-preference){
+ @keyframes enterSection{from{opacity:.55;transform:translateY(5px)}to{opacity:1;transform:none}}
+ #settings[open],#devicePage[open],#vaultBody:not(:empty){animation:enterSection .18s ease-out}
+ button,a{transition:background-color .15s,color .15s}
+}
+@media(prefers-reduced-motion:reduce){
+ *,*::before,*::after{transition:none!important;animation:none!important;scroll-behavior:auto!important}
+ article:hover img{transform:none}
+}

@@ -11,16 +11,23 @@ el('factory').onclick=showFactory;
 function restricted(product){
  return ['FM-1_009','FM-1_014'].includes(product)&&flashChip&&flashChip!=='0x856014';
 }
+function enterView(node){
+ if(node?.animate&&matchMedia('(prefers-reduced-motion: no-preference)').matches){
+  node.animate([{opacity:.55,transform:'translateY(5px)'},{opacity:1,transform:'translateY(0)'}],{duration:165,easing:'ease-out'});
+ }
+}
 function modal(title,content){
+ endSound();
  if(el("file"))document.body.append(el("file"));
  dialog.innerHTML='<div class="line"><strong>'+esc(title)+'</strong><button id="close">'+t('close')+'</button></div>'+content;
  if(!dialog.open)dialog.showModal();
+ if(!transferring)enterView(dialog);
  dialog.scrollTop=0;
  el('close').onclick=()=>dialog.close();
  covers(dialog);
 }
 dialog.addEventListener('close',()=>{
- if(!dialog.open){if(el("file"))document.body.append(el("file"));flow++;preparing=false;dialog.replaceChildren();
+ if(!dialog.open){endSound();if(el("file"))document.body.append(el("file"));flow++;preparing=false;dialog.replaceChildren();
   // Returning from profiles, backups or an operation may change the device and history.
   if(el('devicePage').open)showInstrument();
  }
@@ -68,7 +75,7 @@ function progressStep(step,message){
  }
  el('notice').textContent=translateMessage(message);
 }
-async function prepareFlash(f,file=null,offline=false){
+async function prepareFlash(f,file=null,offline=false,skipState=false){
  if(preparing||transferring)return;
  preparing=true;
  const token=++flow;
@@ -79,6 +86,11 @@ async function prepareFlash(f,file=null,offline=false){
  dialog.querySelector('.fileSource').textContent=offline?t('library'):file?file.name:f.stock?t('factoryTag'):'The Firmware Hub';
  const approval=el('approval');
  try{
+  if(f&&!file&&!skipState){
+   progressStep(0,t('checking'));
+   if(await offerState(f,offline,token))return;
+   if(!current())return;
+  }
   let job;
   if(offline){
    progressStep(1,t('offlineMatch'));
@@ -198,6 +210,7 @@ async function writeFlash(job,confirmation,approval){
   if(started)recordAction('incomplete',job.from,job.to,null,unitKey);
   el('notice').textContent=(started?t('unconfirmed'):'')+translateMessage(err);
   approval.textContent=(copy?copy+' · ':'')+t(started?'retryWarning':autoBackup?'copyFailed':'notInstalled');
+  instrumentButton(approval,t('recoveryTitle'),diagnostics);
  }finally{
   transferring=false;el('close').disabled=false;scan(true);
  }

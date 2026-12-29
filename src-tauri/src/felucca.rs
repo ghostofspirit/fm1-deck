@@ -4,6 +4,7 @@
 // Never build a new flash image from this index.
 use serde_json::{json, Value};
 
+pub mod library;
 const BLOCK: usize = 4096;
 fn word(data: &[u8], at: usize) -> u32 {
     u32::from_le_bytes(data[at..at + 4].try_into().unwrap())
@@ -78,7 +79,9 @@ pub fn inspect(data: &[u8], firmware: &str) -> Value {
         .map(|i| project(latest(data, 0x97000 + i * 2 * BLOCK, 1 + i as u16)))
         .collect();
     let mut presets = Vec::new();
-    let mut unreadable = false;
+    let ext = library::patches(data);
+    let mut unreadable = ext.is_err();
+    let ext = ext.unwrap_or_default();
     for bank in 0..2 {
         let Ok(b) = latest(data, 0xdc000 + bank * 2 * BLOCK, 5 + bank as u16) else {
             unreadable = true;
@@ -106,7 +109,7 @@ pub fn inspect(data: &[u8], firmware: &str) -> Value {
                 unreadable = true;
                 continue;
             }
-            presets.push(json!({"slot":bank*16+i+1,"name":title,"engine":p[2]}));
+            presets.push(json!({"slot":bank*16+i+1,"name":title,"engine":p[2],"digest":library::signature(p,&ext,bank*16+i)}));
         }
     }
     json!({"projects":projects,"autosave":project(latest(data,0xe5000,9)),"presets":presets,"partial":unreadable})

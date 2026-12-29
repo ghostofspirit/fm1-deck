@@ -25,13 +25,27 @@ try{
  const prefs=JSON.parse(localStorage.getItem('deck.settings')||'{}');
  if(['ru','en','auto'].includes(prefs.language))saved.language=prefs.language;
  if(Object.hasOwn(themes,prefs.theme))saved.theme=prefs.theme;
+ for(const key of ['useAccent','autoDeck'])if(prefs[key]===true)saved[key]=true;
 }catch{}
+function syncAccent(){
+ const prefs=settings.open?draft:saved;
+ const id=document.documentElement.dataset.theme||prefs.theme;
+ const palette=themes[id];
+ const f=prefs.useAccent&&currentRelease();
+ let color=palette[4];
+ if(f){
+  const options=[['6fe6d5','086256'],['ffba88','90390c'],['c6afff','5f33a0'],['94d0ff','155383'],['ff9ec9','8c244c'],['d4ec8a','42610e']];
+  const index=f.id==='felucca'?0:f.stock?3:Array.from(f.id).reduce((n,c)=>(n*31+c.codePointAt(0))%options.length,0);
+  color=options[index][palette[6]==='light'?1:0];
+ }
+ document.documentElement.style.setProperty('--accent','#'+color);
+}
 function paint(id){
  const [,bg,panel,ink,accent,secondary,scheme]=themes[id];
  const root=document.documentElement;
  root.dataset.theme=id;
  for(const [key,value] of Object.entries({bg,panel,ink,accent,secondary}))root.style.setProperty('--'+key,'#'+value);
- root.style.colorScheme=scheme||'dark';
+ root.style.colorScheme=scheme||'dark';syncAccent();
  for(const b of settings.querySelectorAll('[data-palette]'))b.setAttribute('aria-pressed',String(b.dataset.palette===id));
 }
 function swatches(){
@@ -51,7 +65,7 @@ function localize(choice){
  language=choice==='auto'?systemLanguage:choice;
  document.documentElement.lang=language;
  setView(localStorage.getItem('deck.view'));paintCompare();
- el('deckRelease').textContent='';
+ renderUpdate();
  document.querySelectorAll('[data-i18n]').forEach(n=>n.textContent=t(n.dataset.i18n));
  el('language').options[0].textContent=t('system')+' · '+(systemLanguage==='ru'?'Русский':'English');
  el('dismiss').setAttribute('aria-label',t('done'));
@@ -70,6 +84,10 @@ function localize(choice){
 el('prefs').onclick=()=>{
  draft={...saved};
  el('language').value=saved.language;
+ for(const key of ['useAccent','autoDeck']){
+  const input=el(key);input.checked=!!draft[key];
+  input.onchange=()=>{draft[key]=input.checked;syncAccent();persist()};
+ }
  settings.showModal();settings.scrollTop=0;
 };
 el('language').onchange=e=>{draft.language=e.target.value;localize(draft.language);persist()};
@@ -79,14 +97,19 @@ function persist(){
 el('cancel').onclick=()=>{
  draft={...saved};paint(saved.theme);localize(saved.language);persist();settings.close();
 };
-el('apply').onclick=el('dismiss').onclick=()=>{saved={...draft};settings.close()};
-settings.oncancel=e=>{e.preventDefault();saved={...draft};settings.close()};
+function finishSettings(){
+ const enabled=draft.autoDeck&&!saved.autoDeck;
+ saved={...draft};settings.close();
+ if(enabled)checkDeck();
+}
+el('apply').onclick=el('dismiss').onclick=finishSettings;
+settings.oncancel=e=>{e.preventDefault();finishSettings()};
 async function startDeck(){
  swatches();paint(saved.theme);
  try{systemLanguage=await call('system_language')==='ru'?'ru':'en'}
  catch{systemLanguage=/^ru\b/i.test(navigator.language)?'ru':'en'}
  localize(saved.language);
  document.documentElement.classList.remove('starting');
- load('hub');scan();setInterval(()=>scan(false),3500);
+ load('hub');scan();autoCheck();setInterval(autoCheck,3600000);setInterval(()=>scan(false),3500);
 }
 startDeck();

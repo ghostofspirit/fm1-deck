@@ -13,9 +13,9 @@ FM-1 Deck is a Linux app for exploring and installing firmware on the M-VAVE FM-
 
 [![FM-1 device passport in Lagoon with sample data](docs/screenshots/en-passport.png)](docs/screenshots/en-passport.png)
 
-**My FM-1** shows the connection, current firmware, Flash ID and activity log. Open diagnostics, create a backup or choose a saved state to restore from here.
+**My FM-1** shows the connection, current firmware, Flash ID and activity log. Open the recovery assistant, create a backup or choose a saved state to restore from here.
 
-The screenshot shows sample data and the Lagoon finish. Amber, Iris and Graphite are also available. The swatches change only the illustration and its background. Deck remembers your choice on this computer.
+The screenshot shows sample data and the Lagoon finish. Amber, Iris and Graphite are also available. The virtual FM-1 panel uses the same finish. Deck remembers your choice on this computer.
 
 | Firmware catalog | FM-1 memory and Flash ID | Language and themes |
 | --- | --- | --- |
@@ -23,23 +23,45 @@ The screenshot shows sample data and the Lagoon finish. Amber, Iris and Graphite
 
 ## Features
 
-- Search The Firmware Hub and FM1 Editor, save favorites, sort by installs or GitHub stars and try online demos and the emulator in a separate Deck window.
+- Search The Firmware Hub and FM1 Editor, save favorites, sort by installs or GitHub stars and try the built-in virtual instrument or open an author demo in a separate Deck window.
 - Read the Flash ID, save it in a synth profile and filter releases by hardware compatibility.
 - See available updates in the header and firmware card when Deck can identify the installed version. Refresh the catalog manually to check for new releases.
 - Install directly from The Firmware Hub or a local file. Choose factory V16, V15, V14 or V09 subject to flash chip compatibility.
 - Create and verify a backup automatically before installation, save one manually or restore firmware and data from a previous backup.
 - Follow the system locale or select English or Russian. Choose from 17 themes including Nord.
 
+## Listen before installing
+
+Use **Listen** on a supported card to play a single note. Choose **Play** to open the instrument. If one note is silent, try PLAY and the panel controls. You can also open a local .fwsc in **Virtual FM-1**.
+
+[![Felucca running in the virtual FM-1](docs/screenshots/en-studio.png)](docs/screenshots/en-studio.png)
+
+Play with the mouse, use A S D F and Z/X for octaves, or select a MIDI input. The virtual instrument never sends commands to your synth. Closing it clears virtual memory and disconnects the input. Emulation support varies and the result can sound or behave differently on hardware.
+
+First use from the catalog requires a connection. Deck checks model, size and SHA-256, caching up to 12 recent preview packages. Save a version to **Offline** to keep it available.
+
 ## Return to a saved firmware state
 
 1. Save your changes on the synth. Check the profile and version in **My FM-1**. If no profile exists, create a backup or read Flash ID and save the profile.
 2. Keep backups enabled before switching firmware. **My FM-1 → Saved states** shows the newest snapshot of each recognized version of this instrument in the selected folder. **Backups** keeps the full list.
 3. Check the date and contents. A restore replaces firmware, settings and projects together and requires a separate **RESTORE** confirmation. Deck saves the current state and checks unit ID, chip and factory data. It preserves the bootloader and skips writing if the rest already matches.
-4. After restart check the version and open a saved project. **Diagnostics** checks MIDI, the USB loader and access without writing. Keep power connected after a write error.
+4. After restart check the version and open a saved project. **Recovery** checks MIDI and USB, filters backups for your FM-1 and previews the restore. A USB loader alone cannot establish the model, so writing is blocked in that mode. Keep power connected after a write error.
+
+When Deck recognizes a version in the catalog or offline library and finds a backup for this synth, it offers **Restore saved state** or **Install firmware only**. Restoration backs up current memory automatically. Save pending edits on the synth first.
 
 Local history starts with 0.8.0 and keeps up to 200 events. Review rollback requires a backup for the same unit with a matching file name and SHA-256 in the selected folder. Existing snapshots do not imply past installs. Identical images are grouped without deleting any files.
 
 ### Felucca projects
+
+Open **Backups → Compare & copy** to see changes. With a single readable backup choose **Projects & presets**. Both files need Felucca 1.8.5 or 1.8.6, readable banks and an autosave or populated project slot to build a new archive.
+
+[![Comparing two backups with sample projects](docs/screenshots/en-vault.png)](docs/screenshots/en-vault.png)
+
+1. Select the source on the left and the base on the right. Pick projects and presets, then choose destination slots. Deck lists replacements and rejects duplicate destinations.
+2. **Create archive** saves a separate JSON alongside the backups. It retains settings, samples and unselected slots from the right backup. FM6 patches move with presets. If the base lacks an autosave, its first populated project becomes active.
+3. Open the JSON with the Felucca editor. Source images and hardware remain unchanged. The separate **Export** menu saves a single project, preset or pattern in Deck format for inspection. These fragments cannot be flashed or used as full backups.
+
+For other firmware, compare names, chips and full image hashes. The examples use fictional data.
 
 For Felucca 1.8.5 and 1.8.6, **My FM-1 → Check projects via MIDI** shows tempo and occupied slots A–D without restarting. After a restore, Deck queries these values again and compares them with the backup. Slot occupancy alone cannot confirm the contents of a project. M-Flasher separately verifies the written sectors.
 
@@ -50,8 +72,8 @@ The Felucca editor's archive reader accepted the exported files. Import through 
 ### Library and discovery
 
 - Choose **Save for offline use** on a card or ↓ for factory versions. **Offline** stores installers without personal projects. Each preparation checks size, model and SHA-256 again. Releases outside the current catalog require additional checks. Confirm removal twice to delete a local installer.
-- Compare up to three cards, create collections, sort by date added or release date, and follow available demo, video, editor and reference links.
-- **Release notes** reads the selected GitHub release on demand and caches the result. **Settings → Check for Deck updates** checks GitHub when requested. Installation of Deck updates remains manual.
+- Compare up to three cards for polyphony, tracks, sequencer and effects. Deck extracts explicit details from the descriptions and checks [Felucca 1.8.6 source](https://github.com/hugelton/Felucca/tree/v1.8.6/firmware/src) for that version. A dash means information is missing. Create collections, sort by date or follow available links.
+- **Release notes** reads the selected GitHub release on demand and caches the result. **Settings → Check for Deck updates** checks GitHub when requested. Enable **Update Deck automatically** to check GitHub daily while the app runs. Deck verifies release asset size and SHA-256. User installations with the ~/.local/opt/fm1-deck/current symlink and rpm2cpio and cpio update on next launch. For RPM and Flatpak, open the prepared package and confirm in your system installer. Catalog refresh and synth firmware updates stay manual.
 - Optional translation uses local Ollama on 127.0.0.1:11434 with an installed Qwen 2.5/3, Gemma 3, Llama 3.2 or Mistral model. Deck does not install models. Results are cached by text and language. Refer to the original for technical details.
 - Outside dialogs and input fields, use / for search, L for list or cards, F for favorites, B for backups and F11 for full screen.
 
@@ -62,14 +84,14 @@ Choose one package. The packages are unsigned. Download SHA256SUMS alongside you
 ### Fedora 45 · RPM
 
 ```sh
-sudo dnf install ./fm1-deck-0.8.2-1.fc45.x86_64.rpm
+sudo dnf install ./fm1-deck-0.9.0-1.fc45.x86_64.rpm
 fm1-deck
 ```
 
 ### Flatpak · GNOME Platform 51
 
 ```sh
-flatpak install --user ./fm1-deck-0.8.2-x86_64.flatpak
+flatpak install --user ./fm1-deck-0.9.0-x86_64.flatpak
 flatpak run studio.serotoninja.fm1deck
 ```
 
@@ -77,11 +99,11 @@ The runtime may require Flathub. Flatpak uses a separate profile for preferences
 
 ## Explore the catalogs
 
-Search by author or firmware, filter by category, save favorites and sort by installs, GitHub stars or date. The Firmware Hub opens from a cached or bundled snapshot. FM1 Editor loads on first use. Refresh updates the selected catalog. Cover art is cached as you browse. Demos and the emulator run online in a separate Deck window.
+Search by author or firmware, filter by category, save favorites and sort by installs, GitHub stars or date. The Firmware Hub opens from a cached or bundled snapshot. FM1 Editor loads on first use. Refresh updates the selected catalog. Cover art is cached as you browse. Online demos open in a separate Deck window.
 
 When repository and name match unambiguously, FM1 Editor entries can use Hub install counts and demos. File verification also requires matching versions. A dash means no data.
 
-**Settings** follows the system message locale on each launch. Russian locales default to Russian, other locales to English. Override the language or preview any of 17 themes, including Nord. Changes are saved immediately. Done, × and Escape keep them. Cancel restores the choices you opened the dialog with. Catalog descriptions retain their original language.
+**Settings** follows the system message locale on each launch. Russian locales default to Russian, other locales to English. Override the language or preview any of 17 themes, including Nord. Match the accent to the installed firmware optionally. Transitions respect reduced motion. Changes are saved immediately. Done, × and Escape keep them. Cancel restores the choices you opened the dialog with. Catalog descriptions retain their original language.
 
 ### Remember your FM-1
 
@@ -127,7 +149,7 @@ sudo udevadm control --reload
 
 Flashing can cause data loss. Back up your work before proceeding. Connect a single FM-1 in normal mode and close other MIDI apps. Deck cannot resume an interrupted write or recover a device stuck in bootloader mode.
 
-- **Flash** or **Update** on a catalog tile opens the progress dialog and starts checking and downloading the release.
+- **Flash** or **Update** on a catalog tile opens the saved state choice when available, or begins download and verification.
 - Open a detail card for **Flash from web** or **From file**. Local files must match the selected release.
 - **Flash from file** above the grid identifies a local file by SHA-256. If several releases match, choose the correct card. An uncatalogued standard FM-1 .fwsc with a non-factory ID (100 and up) requires header, file list and payload CRC checks, a 20-marker layout, a flash image and a separate trust confirmation. The displayed SHA-256 is for independent comparison. CRC cannot establish authenticity or hardware compatibility.
 - **Compatible only** uses Firmware Hub chip metadata. Deck requests read-only M-BOOT INFO after MIDI identification. Without a reading or saved profile, the filter shows releases listed for both revisions. Deck does not restart the device to read Flash ID. See [M-Flasher](https://github.com/jvitkauskas/m-flasher) and [credits](THIRD_PARTY.md).
@@ -164,6 +186,6 @@ The script compiles on the host and places the RPM, Flatpak bundle and SHA256SUM
 ## Credits and licensing
 
 - Firmware list: [The Firmware Hub – thefirmwarehub.com](https://thefirmwarehub.com/), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Unmodified snapshot with custom filtering and presentation in Deck.
-- [FM1 Editor](https://fm1-editor.com/firmware/) is loaded on demand. [FM-1 Emulator](https://joakimeriksson.github.io/fm1-emu/) runs online.
+- [FM1 Editor](https://fm1-editor.com/firmware/) is loaded on demand. The embedded [FM-1 emulator](https://github.com/joakimeriksson/fm1-emu) runs locally. See [build instructions](src-tauri/emu/README.md).
 - Protocol and package handling adapted from fm1ota.js and fm1pkg.js, The Firmware Hub and Felucca, © 2026 Leo Kuroshita (@kurogedelic), Hügelton Instruments, GPL-3.0-only.
 - Application code is [GPL-3.0-only](COPYING). Descriptions, images and firmware belong to their authors. Firmware images are not bundled. Independent project, unaffiliated with the manufacturer.

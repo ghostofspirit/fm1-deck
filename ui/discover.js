@@ -87,11 +87,14 @@ function showComparison(){
   heading.append(th);
  }
  table.append(heading);
+ const facts=new Map(rows.map(f=>[f,featureFacts(f)]));
  for(const [label,fn] of [
-  ['releaseVersion',f=>f.version],['compareGenre',genre],['authorName',f=>f.author],
+  ['releaseVersion',f=>f.version],['compareGenre',genre],
+  ...['polyphony','tracks','sequencer','fxList'].map(key=>[key,f=>facts.get(f)[key]]),
+  ['authorName',f=>f.author],
   ['compatibility',f=>t(support(f))],['compareInstalls',f=>metric(f.installs)],
   ['compareStars',f=>metric(f.stars)],['publishedOn',f=>f.date],['packageSize',f=>hubRecord(f)?.size&&!f.editorOnly?metric(hubRecord(f).size)+t('bytes'):null],
-  ['compareDemo',f=>f.play?t('available'):null],['editorLink',f=>hubRecord(f)?.editor?t('available'):null],
+  ['compareDemo',f=>f.play||studioEligible(f)?t('available'):null],['editorLink',f=>hubRecord(f)?.editor?t('available'):null],
   ['description',f=>f.what]
  ]){
   const tr=document.createElement('tr');const th=document.createElement('th');th.textContent=t(label);tr.append(th);
@@ -99,6 +102,7 @@ function showComparison(){
   table.append(tr);
  }
  box.append(table);
+ if(rows.some(canonicalFelucca))box.insertAdjacentHTML('afterend',link('https://github.com/hugelton/Felucca/tree/v1.8.6/firmware/src',t('fSource')));
 }
 function detailTools(f){
  const row=el('detailTools'),source=f.editorOnly?f:hubRecord(f)||f;
@@ -140,18 +144,6 @@ function detailTools(f){
   notes.ontoggle=()=>{if(notes.open&&!target.textContent)loadNotes(false)};
  }
 }
-async function checkDeck(){
- const b=el('deckCheck'),out=el('deckRelease');
- b.disabled=true;out.textContent=t('checking');
- try{
-  const result=await call('release_details',{id:null,refresh:true});
-  const newRelease=newerVersion(result.version,result.current);
-  out.textContent=(result.stale?t('staleNotes')+' · ':'')+t(newRelease?'newer':'publishedVersion')+' · '+result.version;
-  out.insertAdjacentHTML('beforeend',link('https://github.com/ghostofspirit/fm1-deck/releases/latest',t('releasePage')));
- }catch(e){out.textContent=translateMessage(e)}
- finally{b.disabled=false}
-}
-el('deckCheck').onclick=checkDeck;
 el('collections').onclick=()=>showCollections();
 el('compare').onclick=showComparison;
 function setView(mode){

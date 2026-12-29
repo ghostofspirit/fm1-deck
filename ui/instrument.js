@@ -143,7 +143,7 @@ function passportTools(box,live,socket,identity){
   });
   check.id='liveProjects';
  }
- tool('pulse','diagnostics',diagnostics,!live);
+ tool('pulse','recovery',diagnostics,!live).id='recovery';
 }
 async function showInstrument(){
  const key=unitKey||activeProfile?.unit||'',socket=socketKey,identity=connectedId;
@@ -173,7 +173,7 @@ async function showInstrument(){
  for(const row of latest){
   const entry=document.createElement('div');entry.className='stateRow';
   entry.innerHTML='<div><b>'+esc(row.firmware)+'</b><small>'+esc(savedAt(row))+'</small></div>';
-  if(live)instrumentButton(entry,t('reviewRestore'),()=>readerDialog('restore',row,dir));
+  if(live&&fitsSynth(row,key,flashChip))instrumentButton(entry,t(row.firmware.replace(/ v/i,' ').toLowerCase()===currentTitle().toLowerCase()?'reviewRestore':'resumeState'),()=>readerDialog('restore',row,dir));
   states.append(entry);
  }
  if(latest.length)states.insertAdjacentHTML('beforeend','<details><summary>'+t('restoreHelp')+'</summary><p>'+t('switchHelp')+'</p></details>');
@@ -192,27 +192,6 @@ async function showInstrument(){
 }
 el('devicePage').onclose=()=>{if(!el('devicePage').open)el('devicePage').replaceChildren()};
 el('passport').onclick=showInstrument;
-async function diagnostics(){
- modal(t('diagnostics'),'<div id="report" role="status">'+t('checking')+'</div>');
- const box=el('report');
- try{
-  const result=await call('connection_report');
-  if(!box.isConnected)return;
-  const midi=connectedId?.startsWith('FM-1_');
-  const label=result.loaders>1?'severalLoaders':result.loaders?'loaderFound':midi?'normalLink':connectedId?.startsWith('ota-')?'bootExit':'missingLink';
-  box.innerHTML='<p>'+t('passive')+'</p><div class="snapshotContents">'+
-   '<div><span>MIDI</span><b>'+esc(connectedId||t('notRead'))+'</b></div>'+
-   '<div><span>'+t('usbLoader')+'</span><b>'+result.loaders+'</b></div>'+
-   '<div><span>M-Flasher · '+(result.flatpak?'Flatpak':'Linux')+'</span><b>'+t(result.reader?'available':'notRead')+'</b></div></div>'+
-   '<p>'+t(label)+'</p>'+(result.loaders>result.available||!result.reader?'<p>'+t(result.flatpak?'usbAccess':'readerAccess')+'</p>':'')+
-   '<p>'+t('interrupted')+'</p><div class="line"></div>';
-  const buttons=box.querySelector('.line');
-  instrumentButton(buttons,t('rescanLink'),async()=>{await scan(true);if(box.isConnected)diagnostics()},true);
-  if(midi&&!result.loaders)instrumentButton(buttons,t('backupMenu'),showBackups);
-  buttons.insertAdjacentHTML('beforeend',link('https://github.com/jvitkauskas/m-flasher',t('readerGuide')));
- }catch(err){box.textContent=translateMessage(err)}
-}
-
 // Live MIDI checks are intentionally limited to Felucca's read-only queries.
 // Occupancy and tempo are separate from the flash verification result.
 function slotLetter(i){return 'ABCD'[i]}

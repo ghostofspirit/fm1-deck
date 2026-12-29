@@ -185,6 +185,7 @@ async function readerDialog(mode='info',record=null,dir=''){
    prev=null;
    modal(title,'<p>'+esc(translateMessage(err))+'</p>'+(restore?'':'<p>'+t('readerRecovery')+'</p>')+'<button id="backChip">'+t('done')+'</button>');
    el('backChip').onclick=()=>chipPanel();
+   instrumentButton(dialog,t('recoveryTitle'),diagnostics);
   }finally{transferring=false;if(el('close'))el('close').disabled=false}
  };
 }

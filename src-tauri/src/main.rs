@@ -11,6 +11,8 @@ mod felucca;
 mod local;
 mod portal;
 mod reader;
+mod studio;
+mod updater;
 // Read-only M-BOOT INFO, see THIRD_PARTY.md. Never switch modes to obtain it.
 fn jedec(packet: &[u8]) -> Option<(u32, String)> {
     let d = unpack(packet)?;
@@ -464,14 +466,20 @@ fn main() {
     let commands: Box<dyn Fn(tauri::ipc::Invoke<tauri::Wry>) -> bool + Send + Sync> =
         Box::new(tauri::generate_handler![
             system_language,
+            studio::midi_inputs,
+            studio::studio_input,
+            studio::studio_engine,
+            portal::library::preview_package,
             fullscreen,
             details::release_details,
+            updater::deck_update,
             details::translate_description,
             reader::read_flash_id,
             reader::reader_ready,
             reader::connection_report,
             backups::backups,
             felucca::export_music,
+            felucca::library::save_selection,
             transfer::live::felucca_status,
             backups::choose_folder,
             catalog,

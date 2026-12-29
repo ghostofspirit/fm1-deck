@@ -63,6 +63,8 @@ async function showBackups(){
    if(!groups.has(key))groups.set(key,[]);
    groups.get(key).push({...row,dir});
   }
+  const usable=rows.filter(row=>!row.bad);
+  if(usable.length>1||editableCopy(usable[0]))instrumentButton(el("folder").parentElement,t(usable.length>1?"vaultCompare":"vault"),()=>openVault(usable)).id="openVault";
   for(const [row,...duplicates] of groups.values()){
    const item=backupRow(row,ready);
    if(duplicates.length){
