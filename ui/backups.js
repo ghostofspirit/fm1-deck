@@ -29,7 +29,12 @@ function backupRow(row,ready){
  if(row.bad)return item;
  const details=document.createElement('details');
  details.innerHTML='<summary>'+t(row.content?'contents':'proof')+'</summary>'+backupContents(row)+'<p class="digest">'+esc(row.file)+'<br>SHA-256 '+esc(row.sha)+'</p>';
- if(row.content&&/^FELUCCA v1\.8\.[56]$/.test(row.firmware))details.insertBefore(exportPanel(row),details.lastChild);
+ if(row.content&&/^FELUCCA v1\.8\.[56]$/.test(row.firmware)){
+  const tools=document.createElement('div');
+  if(ready&&!mismatch&&feluccaLiveAvailable())makeCheckPanel(tools,row,{socket:socketKey,serial:serialKey});
+  tools.append(exportPanel(row));
+  details.insertBefore(tools,details.lastChild);
+ }
  item.append(details);
  const review=document.createElement('button');
  review.textContent=t('reviewRestore');review.disabled=!ready||mismatch;
@@ -92,4 +97,23 @@ function exportPanel(row){
  select.onchange=()=>result.textContent='';
  area.append(intro,controls,result);
  return area;
+}
+
+async function showRestoreReport(record,result,dir,link){
+ const verified=t(result.sectors===0?'restoreSame':'restoreChecked',{n:result.sectors});
+ modal(t('restoreReport'),'<div id="restoreReport"></div>');
+ const box=el('restoreReport');
+ box.innerHTML='<div class="synthCard"><small>'+esc(savedAt(record))+'</small><h2>'+esc(record.firmware)+'</h2><p>'+esc(verified)+'</p></div>';
+ if(result.saved){
+  const copy=document.createElement('details');copy.className='proof';
+  const label=document.createElement('summary');label.textContent=t('beforeRestore')+' · '+savedAt(result.saved);
+  const proof=document.createElement('p');proof.className='digest';
+  proof.textContent=dir+'/'+result.saved.file+' · SHA-256 '+result.saved.sha;
+  copy.append(label,proof);box.append(copy);
+ }
+ const supported=/^FELUCCA v1\.8\.[56]$/i.test(record.firmware);
+ if(supported){
+  const run=makeCheckPanel(box,record,link,result.saved);
+  await run();
+ }
 }

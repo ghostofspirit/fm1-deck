@@ -1,3 +1,4 @@
+mod access;
 pub(super) mod library;
 use super::*;
 use std::sync::{
@@ -32,8 +33,9 @@ impl Drop for Guard {
         ACTIVE.store(false, Ordering::SeqCst)
     }
 }
-pub fn lock() -> Result<std::sync::MutexGuard<'static, ()>, String> {
-    MIDI.try_lock().map_err(|_| "@deck:busy".into())
+pub fn lock() -> Result<(std::sync::MutexGuard<'static, ()>, std::os::unix::net::UnixDatagram), String> {
+    let local = MIDI.try_lock().map_err(|_| "@deck:busy")?;
+    Ok((local, access::acquire()?))
 }
 fn package(f: &Value) -> Result<String, String> {
     let pkg = f["pkg"].as_str().unwrap_or_default();

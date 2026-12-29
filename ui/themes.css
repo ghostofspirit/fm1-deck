@@ -200,3 +200,10 @@ article .versionTag{padding:7px 15px 0}
 #grid.rows .versionTag{margin:0 0 0 78px;padding-bottom:4px}
 #grid.rows article>.support{line-height:1.55}
 @media(max-width:850px){#grid.rows article>.support{grid-column:1/4;grid-row:3;padding:0 0 6px 88px}}
+.checkArea{margin:12px 0 16px}
+.checkArea p{margin:8px 0;font-size:14px;line-height:1.55}
+.checkArea button{font-size:14px;padding:10px 14px}
+.coldHelp{margin-top:12px;padding:14px 16px;background:var(--tint);border-radius:14px;border-inline-start:3px solid var(--accent)}
+.coldHelp b{font-size:15px;line-height:1.4}
+.coldHelp p{margin-bottom:0;color:var(--ink)}
+#restoreReport .synthCard p{margin-bottom:0}

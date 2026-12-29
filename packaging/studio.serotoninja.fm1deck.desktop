@@ -6,8 +6,9 @@ Comment[ru]=Каталоги прошивок и демо для M-VAVE FM-1
 Exec=fm1-deck
 Icon=studio.serotoninja.fm1deck
 Terminal=false
+StartupWMClass=fm1-deck
 Categories=AudioVideo;Audio;Music;Midi;
-Keywords=MIDI;M-VAVE;FM1;Synthesizer;Firmware;
+Keywords=FM-1;Deck;MIDI;M-VAVE;FM1;Synthesizer;Firmware;
 Actions=Compatible;
 
 [Desktop Action Compatible]

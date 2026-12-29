@@ -137,8 +137,14 @@ async function scan(force=false){
  statusKey='checkingDevice';status(t(statusKey));
  const id=await call('detect',{list:false});
  identify(id);showDevice();
- }catch(e){resetProfile();connectedId=null;showDevice();statusKey='error';lastMidiError=e;status('MIDI · '+translateMessage(e))}
- finally{scanning=false;if(changed&&dialog.open){if(el('instrument'))showInstrument();else if(el('profilePanel'))chipPanel();else if(el('playWait'))guideNext();}const state=[connectedId,flashChip,installedVersion].join('|');if(data.length&&scan.last!==state){scan.last=state;render()}}
+ }catch(e){
+  if(e==='@deck:busy'){prev=null;changed=false;return}
+  // A second instance may own the transport during a reboot. Invalidate
+  // the old identity and retry on the next poll even on the same USB port.
+  if(e==='@deck:otherInstance'){prev=null;changed=!!connectedId}
+  resetProfile();connectedId=null;showDevice();statusKey='error';lastMidiError=e;status('MIDI · '+translateMessage(e))
+ }
+ finally{scanning=false;if(changed&&dialog.open){if(el('restoreReport'))el('restoreReport').dispatchEvent(new Event('connectionchange'));else if(el('instrument'))showInstrument();else if(el('profilePanel'))chipPanel();else if(el('playWait'))guideNext();}const state=[connectedId,flashChip,installedVersion].join('|');if(data.length&&scan.last!==state){scan.last=state;render()}}
 }
 let transferring=false;
 el('usb').onclick=()=>scan(true);

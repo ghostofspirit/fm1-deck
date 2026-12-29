@@ -162,22 +162,22 @@ async function readerDialog(mode='info',record=null,dir=''){
      else {prev=null;resetProfile();connectedId=null}
     }catch{prev=null}
    }
-   showDevice();if(data.length)render();chipPanel();
-   el('profilePanel').querySelector('.chipSummary span').textContent=restore?t(result.sectors===0?'restoreSame':'restoreChecked',{n:result.sectors}):t(backup?'backupReady':'readerOK');
-   if(result.saved){
-    const summary=document.createElement('p');summary.className='digest';
-    summary.textContent=dir+'/'+result.saved.file+' · SHA-256 '+result.saved.sha;
-    el('instruments').before(summary);
-   }
-   if(restore&&/^FELUCCA v1\.8\.[56]$/i.test(record.firmware)){
-    const info=document.createElement('div');
-    el('instruments').before(info);
-    await readProjects(info,record);
+   showDevice();if(data.length)render();
+   if(restore){
+    await showRestoreReport(record,result,dir,{socket,serial:serialKey});
+   }else{
+    chipPanel();
+    el('profilePanel').querySelector('.chipSummary span').textContent=t(backup?'backupReady':'readerOK');
+    if(result.saved){
+     const summary=document.createElement('p');summary.className='digest';
+     summary.textContent=dir+'/'+result.saved.file+' · SHA-256 '+result.saved.sha;
+     el('instruments').before(summary);
+    }
    }
   }catch(err){
    prev=null;
    modal(title,'<p>'+esc(translateMessage(err))+'</p>'+(restore?'':'<p>'+t('readerRecovery')+'</p>')+'<button id="backChip">'+t('done')+'</button>');
    el('backChip').onclick=()=>chipPanel();
-  }finally{transferring=false;el('close').disabled=false}
+  }finally{transferring=false;if(el('close'))el('close').disabled=false}
  };
 }

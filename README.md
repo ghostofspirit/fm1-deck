@@ -56,14 +56,14 @@ Choose one package. The packages are unsigned. Download SHA256SUMS alongside you
 ### Fedora 45 · RPM
 
 ```sh
-sudo dnf install ./fm1-deck-0.8.0-1.fc45.x86_64.rpm
+sudo dnf install ./fm1-deck-0.8.1-1.fc45.x86_64.rpm
 fm1-deck
 ```
 
 ### Flatpak · GNOME Platform 51
 
 ```sh
-flatpak install --user ./fm1-deck-0.8.0-x86_64.flatpak
+flatpak install --user ./fm1-deck-0.8.1-x86_64.flatpak
 flatpak run studio.serotoninja.fm1deck
 ```
 
@@ -100,7 +100,11 @@ Deck compares the exact running version against the local catalog. Felucca expos
 
 Use **Backups → Create backup** before flashing. Save edits on the synth first. This operation restarts it. The default destination is FM1-Backups in Downloads. You can choose a different folder. Keep the 1 MiB .bin and matching .json together and private. They contain projects, settings and a unit identifier.
 
-**Review and restore** previews the selected copy. After typing RESTORE and clicking the write button, Deck backs up current memory, checks chip and unit ID and restores firmware and data while preserving the installed bootloader. SHA-256 checks file integrity. Use only your own trusted backups. Restoring a backup on a physical FM-1 remains untested.
+**Review and restore** previews the selected copy. After typing RESTORE and clicking the write button, Deck backs up current memory, checks chip and unit ID and restores firmware and data while preserving the installed bootloader. SHA-256 checks file integrity. Use only your own trusted backups.
+
+**Hardware check with Felucca 1.8.6.** Deck 0.8.0 restored one modified sector for project A on an FM-1 with the stock bootloader and Flash ID 0x856014. After power cycling, A was empty again and the running version and tempo matched the backup. Switching versions and recovering a populated project from a snapshot remain untested on hardware.
+
+[Felucca retains its project slots in RAM across a soft restart](https://github.com/hugelton/Felucca/blob/v1.8.6/firmware/src/project.c#L3-L6). A project can remain visible after a verified write. Only after Deck confirms the write and the FM-1 is running again, power it off, unplug USB for 10 seconds, reconnect to the same port and power on. Leave the report open for an automatic check in Deck 0.8.1. You can also use **Backups → Backup contents → Compare via MIDI** at any time without restarting or writing. If a write error appears, keep power and USB connected.
 
 ### Flatpak USB
 

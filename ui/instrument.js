@@ -140,13 +140,96 @@ async function readProjects(box,record=null){
   if(socket!==socketKey||expected!==connectedId){box.textContent=t('connectionChanged');return}
   const filled=state.used.map((used,i)=>used?slotLetter(i):'').filter(Boolean).join(', ');
   const info=document.createElement('p');
-  info.textContent='Felucca '+state.version+' · '+state.bpm+' BPM · '+(filled?t('liveUsed',{slots:filled}):t('liveEmpty'));
-  box.replaceChildren(info);
   const comparison=liveComparison(record,state);
+  info.textContent='Felucca '+state.version+' · '+state.bpm+' BPM';
+  if(comparison!=='liveSlotsDiff')info.textContent+=' · '+(filled?t('liveUsed',{slots:filled}):t('liveEmpty'));
+  box.replaceChildren(info);
   if(comparison){
+   const projects=record.content?.projects;
+   if(comparison==='liveSlotsDiff'){
+    const detail=document.createElement('div');detail.className='snapshotContents';
+    for(const [label,used] of [['backupSlots',projects.map(Boolean)],['currentSlots',state.used]]){
+     const line=document.createElement('div'),slots=document.createElement('b');
+     slots.textContent=slotList(used);line.append(t(label),slots);detail.append(line);
+    }
+    box.append(detail);
+   }
    const note=document.createElement('p');
    note.textContent=t(comparison);box.append(note);
   }
+  return state;
  }catch(e){if(box.isConnected)box.textContent=t('liveUnavailable')+' '+translateMessage(e)}
  finally{scanning=false}
+}
+
+// ED_PROJECT reports Felucca's RAM slots. Valid RAM records survive a soft
+// restart, even if a different project was restored to the same flash slot.
+function cachedSlots(before,after){
+ const source=before?.content?.projects,target=after?.content?.projects;
+ if(!source||!target)return [];
+ return source.flatMap((p,i)=>{
+  if(!p||p.unknown||target[i]?.unknown)return [];
+  return !target[i]||p.crc!==target[i].crc?[slotLetter(i)]:[];
+ });
+}
+function slotList(used){
+ const slots=used.map((flag,i)=>flag?slotLetter(i):'').filter(Boolean);
+ return slots.length?slots.join(', '):t('slotEmpty');
+}
+function reportCanCheck(record,link){
+ if(!connectedId)return 'connect';
+ if(link.socket&&link.socket!==socketKey||link.serial&&serialKey&&link.serial!==serialKey)return 'connectionChanged';
+ const known=unitKey||activeProfile?.unit;
+ if(known&&known!==record.unit||directChip&&directChip!==record.chip)return 'otherUnit';
+ if(!feluccaLiveAvailable())return 'liveUnavailable';
+ return '';
+}
+function makeCheckPanel(box,record,link,previous=null){
+ const area=document.createElement('div');area.className='checkArea';
+ const live=document.createElement('div');live.setAttribute('role','status');
+ const hint=document.createElement('div');hint.className='coldHelp';hint.hidden=true;
+ const check=instrumentButton(area,t('compareLive'),async()=>{
+  if(scanning||transferring||preparing)return;
+  await verify();
+ });
+ area.append(live,hint);
+ box.append(area);
+ const cached=cachedSlots(previous,record);
+ const generation=prev;
+ let sawChange=false;
+ async function verify(){
+  if(!area.isConnected||check.disabled)return;
+  check.disabled=true;
+  try{
+   hint.hidden=true;
+   const reason=reportCanCheck(record,link);
+   if(reason){live.textContent=t(reason);return}
+   const state=await readProjects(live,record);
+   if(!state||!area.isConnected)return;
+   const comparison=liveComparison(record,state);
+   // Only give power-off instructions on a successfully completed restore.
+   // An arbitrary backup comparison is never evidence of a recent write.
+   if(!previous||comparison==='liveVersionDiff')return;
+   const stale=comparison==='liveSlotsDiff';
+   const sameOccupancy=cached.length&&!sawChange&&comparison!=='liveNoCompare';
+   hint.hidden=!(stale||sameOccupancy);
+   if(!hint.hidden){
+    const title=document.createElement('b');
+    title.textContent=t(sawChange?'checkOnDevice':'coldTitle');
+    const text=document.createElement('p');
+    text.textContent=t(sawChange?'coldStillDifferent':'coldSteps');
+    hint.replaceChildren(title,text);
+   }
+  }finally{check.disabled=false}
+ }
+ box.addEventListener('connectionchange',()=>{
+  sawChange=sawChange||generation!==prev;
+  if(!connectedId){
+   live.textContent=t('reconnectForCheck');
+   hint.hidden=true;
+   return;
+  }
+  verify();
+ });
+ return verify;
 }
