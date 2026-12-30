@@ -18,6 +18,13 @@ struct Asset {
     hash: String,
     len: u64,
 }
+fn older(current: &str, stable: &str) -> Option<bool> {
+    let (base, beta) = current
+        .split_once("-beta.")
+        .map_or((current, false), |(v, _)| (v, true));
+    let (a, b) = (version(base)?, version(stable)?);
+    Some(a < b || (beta && a == b))
+}
 fn version(v: &str) -> Option<[u32; 3]> {
     let mut parts = v.strip_prefix('v').unwrap_or(v).split('.');
     let mut n = [0; 3];
@@ -47,10 +54,7 @@ fn package(name: &str, v: &str, flatpak: bool) -> bool {
 }
 fn asset(data: &Value, flatpak: bool, current: &str) -> Res<Asset> {
     let tag = data["tag_name"].as_str().ok_or(ERROR)?;
-    if data["draft"] != false
-        || data["prerelease"] != false
-        || version(tag).ok_or(ERROR)? <= version(current).ok_or(ERROR)?
-    {
+    if data["draft"] != false || data["prerelease"] != false || !older(current, tag).ok_or(ERROR)? {
         return Err(ERROR.into());
     }
     let v = tag.strip_prefix('v').unwrap_or(tag);
@@ -146,7 +150,7 @@ fn managed() -> Option<PathBuf> {
 // The user-local launcher has its own version directory. Unpack only known
 // regular file contents from the verified package. Never run RPM scriptlets.
 fn install_local(root: &Path, old: &str, next: &str, bytes: &[u8]) -> Res<()> {
-    if version(next).ok_or(ERROR)? <= version(old).ok_or(ERROR)? || root.join(next).exists() {
+    if !older(old, next).ok_or(ERROR)? || root.join(next).exists() {
         return Err(ERROR.into());
     }
     let tmp = tempfile::tempdir_in(root).map_err(|_| ERROR)?;
@@ -266,6 +270,7 @@ mod tests {
     use super::*;
     #[test]
     fn strict_release() {
+        assert_eq!(older("1.1.0-beta.1", "v1.1.0"), Some(true));
         let name = "fm1-deck-0.10.0-x86_64.flatpak";
         let data = vec![8; 1024];
         let j = serde_json::json!({"draft":false,"prerelease":false,"tag_name":"v0.10.0","assets":[{"name":name,"size":1024,"digest":format!("sha256:{:x}",Sha256::digest(&data)),"browser_download_url":format!("{DOWNLOAD}/v0.10.0/{name}")}]});

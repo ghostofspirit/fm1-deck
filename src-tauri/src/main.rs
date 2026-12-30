@@ -1,21 +1,31 @@
-use midir::{Ignore, MidiInput, MidiOutput};
+#![cfg_attr(target_os = "windows", windows_subsystem = "windows")]
+#[cfg(deck_hardware)]
+use midir::MidiOutput;
+use midir::{Ignore, MidiInput};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
-use std::{fs, process::Command, sync::mpsc, time::Duration};
+use std::{fs, process::Command};
+#[cfg(deck_hardware)]
+use std::{sync::mpsc, time::Duration};
 use tauri::Manager;
 const SNAP: &str = include_str!("../../catalog.json");
 const QUERY: &[u8] = &[240, 0, 50, 69, 0, 0, 0, 64, 127, 247];
+#[cfg(deck_hardware)]
 mod backups;
 mod details;
+#[cfg(deck_hardware)]
 mod felucca;
 mod hub;
 mod local;
 mod portal;
+#[cfg(deck_hardware)]
 mod reader;
 mod studio;
+#[cfg(deck_hardware)]
 mod updater;
 mod wave;
 // Read-only M-BOOT INFO, see THIRD_PARTY.md. Never switch modes to obtain it.
+#[cfg(deck_hardware)]
 fn jedec(packet: &[u8]) -> Option<(u32, String)> {
     let d = unpack(packet)?;
     if d.len() < 36
@@ -37,6 +47,7 @@ fn jedec(packet: &[u8]) -> Option<(u32, String)> {
     };
     (id > 0 && id < 0xffffff).then_some((id, key))
 }
+#[cfg(deck_hardware)]
 #[test]
 fn chip_packet() {
     let mut d = vec![0, 89, 18, 29, 0, 0];
@@ -56,6 +67,7 @@ fn chip_packet() {
     assert_eq!(jedec(&transfer::encode(&d)), None);
     assert_eq!(jedec(QUERY), None);
 }
+#[cfg(deck_hardware)]
 mod transfer;
 fn unpack(p: &[u8]) -> Option<Vec<u8>> {
     if p.first() != Some(&240) || p.last() != Some(&247) {
@@ -134,6 +146,7 @@ fn editor_identity() {
     assert!(felucca_version(&p).is_none());
     assert!(felucca_version(ED_INFO).is_none());
 }
+#[cfg(deck_hardware)]
 fn probe(only_list: bool) -> Result<String, String> {
     let _lock = portal::lock()?;
     let mut i = MidiInput::new("Deck Input").map_err(|e| e.to_string())?;
@@ -223,6 +236,7 @@ fn probe(only_list: bool) -> Result<String, String> {
     }
     Err("@deck:noReply".into())
 }
+#[cfg(deck_hardware)]
 #[tauri::command]
 async fn detect(list: bool) -> Result<String, String> {
     tauri::async_runtime::spawn_blocking(move || probe(list))
@@ -313,7 +327,7 @@ async fn external(app: tauri::AppHandle, url: String) -> Result<(), String> {
         .map_err(|e| e.to_string())
 }
 fn fetch(url: &str, limit: &str) -> Result<Vec<u8>, String> {
-    let response = Command::new("curl")
+    let response = system_curl()
         .args([
             "-q",
             "-fsS",
@@ -445,16 +459,67 @@ fn message_locale() {
 }
 
 #[tauri::command]
-fn fullscreen(window:tauri::WebviewWindow)->Result<(),String>{
-    let active=window.is_fullscreen().map_err(|e|e.to_string())?;
-    window.set_fullscreen(!active).map_err(|e|e.to_string())
+fn fullscreen(window: tauri::WebviewWindow) -> Result<(), String> {
+    let active = window.is_fullscreen().map_err(|e| e.to_string())?;
+    window.set_fullscreen(!active).map_err(|e| e.to_string())
 }
+#[tauri::command]
+fn player_mode() -> u8 {
+    if cfg!(deck_hardware) {
+        0
+    } else if std::env::args().any(|arg| arg == "--check-player") {
+        2
+    } else {
+        1
+    }
+}
+
+#[tauri::command]
+fn player_check(app: tauri::AppHandle, ok: bool) {
+    if player_mode() == 2 {
+        app.exit(if ok { 0 } else { 1 })
+    }
+}
+
+// Hide child-process consoles in the Windows player.
+fn system_curl() -> Command {
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        let mut cmd = Command::new(
+            std::path::PathBuf::from(
+                std::env::var_os("SystemRoot").unwrap_or_else(|| r"C:\Windows".into()),
+            )
+            .join("System32/curl.exe"),
+        );
+        cmd.creation_flags(0x08000000);
+        cmd
+    }
+    #[cfg(not(windows))]
+    {
+        Command::new("/usr/bin/curl")
+    }
+}
+
+fn busy() -> bool {
+    #[cfg(deck_hardware)]
+    {
+        portal::writing() || reader::busy()
+    }
+    #[cfg(not(deck_hardware))]
+    {
+        false
+    }
+}
+
 fn main() {
     if std::env::args().any(|a| a == "--compat") {
         std::env::set_var("WEBKIT_DISABLE_DMABUF_RENDERER", "1");
     }
     let commands: Box<dyn Fn(tauri::ipc::Invoke<tauri::Wry>) -> bool + Send + Sync> =
         Box::new(tauri::generate_handler![
+            player_mode,
+            player_check,
             system_language,
             wave::wav_activity,
             wave::wav_chunk,
@@ -465,33 +530,47 @@ fn main() {
             portal::library::preview_package,
             fullscreen,
             details::release_details,
+            #[cfg(deck_hardware)]
             updater::deck_update,
             details::translate_description,
+            #[cfg(deck_hardware)]
             reader::read_flash_id,
+            #[cfg(deck_hardware)]
             reader::reader_ready,
+            #[cfg(deck_hardware)]
             reader::connection_report,
+            #[cfg(deck_hardware)]
             backups::backups,
+            #[cfg(deck_hardware)]
             felucca::export_music,
+            #[cfg(deck_hardware)]
             felucca::library::save_selection,
+            #[cfg(deck_hardware)]
             transfer::live::felucca_status,
+            #[cfg(deck_hardware)]
             backups::choose_folder,
             catalog,
+            #[cfg(deck_hardware)]
             detect,
-            portal::prepare_file,
+            #[cfg(deck_hardware)]
+            portal::device::prepare_file,
             portal::library::keep_release,
             portal::library::list_releases,
+            #[cfg(deck_hardware)]
             portal::library::prepare_saved,
             portal::library::forget_release,
             external,
             editor,
             artwork,
-            portal::prepare,
-            portal::install
+            #[cfg(deck_hardware)]
+            portal::device::prepare,
+            #[cfg(deck_hardware)]
+            portal::device::install
         ]);
     tauri::Builder::default()
         .on_window_event(|w, e| {
             if let tauri::WindowEvent::CloseRequested { api, .. } = e {
-                if w.label() == "main" && (portal::writing() || reader::busy() || wave::closing(w)) {
+                if w.label() == "main" && (busy() || wave::closing(w)) {
                     api.prevent_close()
                 }
             }

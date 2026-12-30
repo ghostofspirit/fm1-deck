@@ -30,6 +30,7 @@ fn write_file(dir: &Path, name: &str, bytes: &[u8]) -> Result<(), String> {
     tmp.persist(dir.join(name)).map_err(|_| ERROR)?;
     Ok(())
 }
+#[cfg(deck_hardware)]
 pub(super) fn retain_install(
     app: &tauri::AppHandle,
     f: &Value,
@@ -161,6 +162,7 @@ pub async fn list_releases(app: tauri::AppHandle) -> Result<Vec<Value>, String> 
     .await
     .map_err(|e| e.to_string())?
 }
+#[cfg(deck_hardware)]
 #[tauri::command]
 pub async fn prepare_saved(app: tauri::AppHandle, digest: String) -> Result<Value, String> {
     let dir = folder(&app)?;
@@ -177,7 +179,7 @@ pub async fn prepare_saved(app: tauri::AppHandle, digest: String) -> Result<Valu
         if custom && local::inspect(&bytes, &digest).is_none() {
             return Err("@deck:invalidLocal".into());
         }
-        stage(f, bytes, stock, custom)
+        device::stage(f, bytes, stock, custom)
     })
     .await
     .map_err(|e| e.to_string())?

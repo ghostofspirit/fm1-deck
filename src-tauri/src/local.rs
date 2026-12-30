@@ -2,6 +2,12 @@
 // Copyright (c) 2026 Julius Vitkauskas. MIT notice in ../../THIRD_PARTY.md.
 use super::*;
 
+pub(super) fn image(raw: &[u8]) -> Vec<u8> {
+    raw.iter()
+        .enumerate()
+        .filter_map(|(i, &b)| (i >= 960 || i % 48 != 47).then_some(b))
+        .collect()
+}
 fn crc(data: &[u8]) -> u16 {
     data.iter().fold(0u16, |mut c, &b| {
         c ^= (b as u16) << 8;
@@ -28,7 +34,7 @@ fn size(b: &[u8], i: usize) -> usize {
     u32::from_le_bytes(b[i..i + 4].try_into().unwrap()) as usize
 }
 
-// Only the standard 20-marker layout can be served by transfer::image.
+// Only the standard 20-marker layout can be served by image.
 pub fn inspect(raw: &[u8], digest: &str) -> Option<Value> {
     if !(4096..=16000000).contains(&raw.len()) {
         return None;
@@ -50,7 +56,7 @@ pub fn inspect(raw: &[u8], digest: &str) -> Option<Value> {
     if v.len() < 3 || !v.bytes().all(|c| c.is_ascii_digit()) || v.starts_with('0') {
         return None;
     }
-    let img = transfer::image(raw);
+    let img = image(raw);
     let h = record(&img[..64]);
     if crc(&h[2..]) != word(&h, 0) || size(&h, 4) != img.len() {
         return None;

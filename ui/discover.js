@@ -167,6 +167,6 @@ document.addEventListener('keydown',e=>{
  if(e.code==='Slash'){e.preventDefault();el('query').focus()}
  if(e.code==='KeyL')el('viewMode').click();
  if(e.code==='KeyF')el('fav').click();
- if(e.code==='KeyB')showBackups();
+ if(!playerMode&&e.code==='KeyB')showBackups();
  if(e.code==='F11'){e.preventDefault();call('fullscreen').catch(err=>el('feedback').textContent=translateMessage(err))}
 });

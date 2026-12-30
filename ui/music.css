@@ -143,3 +143,7 @@
  #studio .switcher button{padding-inline:7px}
  #studio #soundStatus:not(:empty){padding:4px 7px;font-size:11px}
 }
+
+/* Studio builds have no USB writer or Linux package updater. */
+.playerOnly :is(#usb,#lamp,#chip,#current,#compatible,#backups,#factory,#fromFile,#passport,.linuxSetting,#deckCheck,#deckRelease){display:none!important}
+.playerOnly #status{color:var(--accent)}

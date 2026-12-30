@@ -44,7 +44,7 @@ fn strong_tag(s: &str) -> Option<&str> {
 }
 
 fn curl() -> Command {
-    let mut cmd = Command::new("curl");
+    let mut cmd = crate::system_curl();
     cmd.args([
         "-q",
         "-fs",

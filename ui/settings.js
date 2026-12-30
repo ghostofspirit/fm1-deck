@@ -73,7 +73,8 @@ function localize(choice){
  el('query').setAttribute('aria-label',t('search'));
  for(const option of el('kind').options)if(option.value)option.textContent=t(option.value);
  showDevice();
- if(!connectedId)status(statusKey==='error'?'MIDI · '+translateMessage(lastMidiError):t(statusKey));
+ if(playerMode)status(t('playerBeta'));
+ else if(!connectedId)status(statusKey==='error'?'MIDI · '+translateMessage(lastMidiError):t(statusKey));
  if(!loading)el('feedback').textContent='';
  if(data.length){
   const limit=num;
@@ -106,10 +107,30 @@ el('apply').onclick=el('dismiss').onclick=finishSettings;
 settings.oncancel=e=>{e.preventDefault();finishSettings()};
 async function startDeck(){
  swatches();paint(saved.theme);
- try{systemLanguage=await call('system_language')==='ru'?'ru':'en'}
+ let mode=0;
+ try{mode=await call('player_mode');playerMode=mode===1||mode===2}catch{}
+ if(playerMode){
+  document.documentElement.classList.add('playerOnly');
+  messages.playerBeta=['Студия · без записи на синт','Studio · playback only'];
+  messages.libraryHelp=['Здесь можно играть без сети. Сохраняйте инструменты из каталога.','Play offline here. Save instruments from the catalog.'];
+  messages.libraryEmpty=['Откройте инструмент и сохраните его для игры без сети.','Open an instrument and save it for offline use.'];
+  messages.shortcuts=['/ — поиск · L — вид · F — избранное · F11 — полный экран','/ search · L layout · F favorites · F11 full screen'];
+  messages.shopOffline=messages.keepRelease;
+  systemLanguage=/^ru\b/i.test(navigator.language)?'ru':'en';
+ }else try{systemLanguage=await call('system_language')==='ru'?'ru':'en'}
  catch{systemLanguage=/^ru\b/i.test(navigator.language)?'ru':'en'}
  localize(saved.language);
  document.documentElement.classList.remove('starting');
- load('hub');scan();autoCheck();setInterval(autoCheck,3600000);setInterval(()=>scan(false),3500);
+ await load('hub');
+ if(mode===2){
+  let ok=false;
+  try{
+   const wasm=new Uint8Array(await call('studio_engine'));
+   ok=!!document.querySelector('article .playLocal')&&!document.querySelector('article .flash')&&WebAssembly.validate(wasm);
+   if(ok){chooseInstrument();ok=!!el('tryList')?.firstElementChild}
+  }finally{await call('player_check',{ok})}
+ }
+ if(playerMode)return;
+ scan();autoCheck();setInterval(autoCheck,3600000);setInterval(()=>scan(false),3500);
 }
 startDeck();

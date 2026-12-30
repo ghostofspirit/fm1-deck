@@ -1,43 +1,220 @@
+#[cfg(deck_hardware)]
 mod access;
 pub(super) mod library;
 use super::*;
-use std::sync::{
-    atomic::{AtomicBool, AtomicU64, Ordering},
-    Mutex,
-};
-use std::time::Instant;
-struct Prepared {
-    release: Value,
-    needs_word: bool,
-    custom: bool,
-    ticket: u64,
-    created: Instant,
-    port: transfer::Port,
-    before: String,
-    product: String,
-    bytes: Vec<u8>,
-}
-static CHIP: Mutex<Option<(transfer::Port, u32)>> = Mutex::new(None);
-pub(super) fn remember_chip(value: Option<(transfer::Port, u32)>) {
-    *CHIP.lock().unwrap() = value;
-}
-static READY: Mutex<Option<Prepared>> = Mutex::new(None);
-static NEXT: AtomicU64 = AtomicU64::new(1);
-static MIDI: Mutex<()> = Mutex::new(());
-static ACTIVE: AtomicBool = AtomicBool::new(false);
-pub fn writing() -> bool {
-    ACTIVE.load(Ordering::SeqCst)
-}
-struct Guard;
-impl Drop for Guard {
-    fn drop(&mut self) {
-        ACTIVE.store(false, Ordering::SeqCst)
+#[cfg(deck_hardware)]
+pub(super) mod device {
+    use super::*;
+    use std::sync::{
+        atomic::{AtomicBool, AtomicU64, Ordering},
+        Mutex,
+    };
+    use std::time::Instant;
+    struct Prepared {
+        release: Value,
+        needs_word: bool,
+        custom: bool,
+        ticket: u64,
+        created: Instant,
+        port: transfer::Port,
+        before: String,
+        product: String,
+        bytes: Vec<u8>,
+    }
+    static CHIP: Mutex<Option<(transfer::Port, u32)>> = Mutex::new(None);
+    pub(crate) fn remember_chip(value: Option<(transfer::Port, u32)>) {
+        *CHIP.lock().unwrap() = value;
+    }
+    static READY: Mutex<Option<Prepared>> = Mutex::new(None);
+    static NEXT: AtomicU64 = AtomicU64::new(1);
+    static MIDI: Mutex<()> = Mutex::new(());
+    static ACTIVE: AtomicBool = AtomicBool::new(false);
+    pub fn writing() -> bool {
+        ACTIVE.load(Ordering::SeqCst)
+    }
+    struct Guard;
+    impl Drop for Guard {
+        fn drop(&mut self) {
+            ACTIVE.store(false, Ordering::SeqCst)
+        }
+    }
+    pub fn lock() -> Result<
+        (
+            std::sync::MutexGuard<'static, ()>,
+            std::os::unix::net::UnixDatagram,
+        ),
+        String,
+    > {
+        let local = MIDI.try_lock().map_err(|_| "@deck:busy")?;
+        Ok((local, access::acquire()?))
+    }
+
+    pub(super) fn stage(
+        f: Value,
+        bytes: Vec<u8>,
+        stock: bool,
+        custom: bool,
+    ) -> Result<Value, String> {
+        check(&bytes, &f)?;
+        let product = f["product"].as_str().ok_or("@deck:hashError")?.to_owned();
+        let mut summary = serde_json::json!({"product":product,"name":f["name"],"version":f["version"],"size":bytes.len()});
+        if custom {
+            summary["custom"] = true.into();
+            summary["digest"] = f["sha256"].clone();
+        }
+        let _lock = lock()?;
+        *READY.lock().unwrap() = None;
+        if !stock && !custom && package(&f).is_err() {
+            summary["issue"] = "@deck:noPackage".into();
+            return Ok(summary);
+        }
+        let (port, before) = match transfer::inspect() {
+            Ok(pair) => pair,
+            Err(reason) => {
+                summary["issue"] = reason.into();
+                return Ok(summary);
+            }
+        };
+        let chip = CHIP
+            .lock()
+            .unwrap()
+            .as_ref()
+            .filter(|(device, _)| device == &port)
+            .map(|(_, id)| *id);
+        let needs_word = confirmation_policy(custom, &product, chip)?;
+        summary["needsWord"] = needs_word.into();
+        let ticket = NEXT.fetch_add(1, Ordering::SeqCst);
+        summary["stock"] = stock.into();
+        summary["legacy"] = (stock && product == "FM-1_014").into();
+        summary["before"] = before.clone().into();
+        summary["ticket"] = ticket.into();
+        *READY.lock().unwrap() = Some(Prepared {
+            release: f,
+            needs_word,
+            custom,
+            ticket,
+            created: Instant::now(),
+            port,
+            before,
+            product,
+            bytes,
+        });
+        Ok(summary)
+    }
+
+    #[tauri::command]
+    pub async fn prepare(
+        id: String,
+        digest: String,
+        version: String,
+        progress: tauri::ipc::Channel<String>,
+    ) -> Result<Value, String> {
+        tauri::async_runtime::spawn_blocking(move || {
+            let (f, bytes, stock) = acquire(&id, &digest, &version, &progress)?;
+            stage(f, bytes, stock, false)
+        })
+        .await
+        .map_err(|e| e.to_string())?
+    }
+    #[tauri::command]
+    pub async fn prepare_file(
+        app: tauri::AppHandle,
+        request: tauri::ipc::Request<'_>,
+    ) -> Result<Value, String> {
+        let id = request
+            .headers()
+            .get("x-deck-id")
+            .and_then(|v| v.to_str().ok())
+            .ok_or("@deck:noId")?
+            .to_owned();
+        let tauri::ipc::InvokeBody::Raw(raw) = request.body() else {
+            return Err("@deck:fileError".into());
+        };
+        if !(960..=16000000).contains(&raw.len()) {
+            return Err("@deck:sizeError".into());
+        }
+        let bytes = raw.clone();
+        tauri::async_runtime::spawn_blocking(move || {
+            let c: Value = serde_json::from_str(&cached(&app)).map_err(|e| e.to_string())?;
+            let digest = format!("{:x}", Sha256::digest(&bytes));
+            let f = match local_match(&c, &id, &digest) {
+                Ok(f) => f,
+                Err(e) if id.is_empty() && e == "@deck:unknown" => {
+                    let f = local::inspect(&bytes, &digest).ok_or("@deck:invalidLocal")?;
+                    return stage(f, bytes, false, true);
+                }
+                Err(e) => return Err(e),
+            };
+            let stock = STOCK.iter().any(|row| row.3 == digest);
+            stage(f, bytes, stock, false)
+        })
+        .await
+        .map_err(|e| e.to_string())?
+    }
+    #[tauri::command]
+    pub async fn install(
+        app: tauri::AppHandle,
+        auto_backup: bool,
+        ticket: u64,
+        confirmation: String,
+        custom_confirmed: bool,
+        legacy_confirmed: bool,
+        flash_id: String,
+        progress: tauri::ipc::Channel<String>,
+    ) -> Result<Value, String> {
+        tauri::async_runtime::spawn_blocking(move || {
+            let _lock = lock()?;
+            let mut job = READY.lock().unwrap().take().ok_or("@deck:again")?;
+            if !allowed_chip(&job.product, &flash_id) {
+                return Err("@deck:chipUnknown".into());
+            }
+            if (job.custom && !custom_confirmed)
+                || (job.product == "FM-1_014" && !legacy_confirmed)
+                || job.ticket != ticket
+                || job.created.elapsed() > Duration::from_secs(300)
+                || !confirmed(job.needs_word, auto_backup, &confirmation)
+            {
+                return Err("@deck:expired".into());
+            }
+            ACTIVE.store(true, Ordering::SeqCst);
+            let _guard = Guard;
+            let mut saved = Value::Null;
+            if auto_backup {
+                let _ = progress.send("backupBegin".into());
+                if transfer::selected()? != job.port {
+                    return Err("@deck:deviceChanged".into());
+                }
+                let (socket, _) = transfer::profile_keys(&job.port);
+                let short = if job.before.len() > 8 {
+                    job.before[..8].to_owned()
+                } else {
+                    job.before.clone()
+                };
+                let (report, back) =
+                    reader::session(app.clone(), true, None, socket, short, false, &progress)?;
+                check_return(&report, &job.before, &job.product)?;
+                job.port = back;
+                saved = report["saved"].clone();
+                let _ = progress.send(format!(
+                    "backupOK:{}",
+                    report["saved"]["file"].as_str().unwrap_or_default()
+                ));
+            }
+            let _ = progress.send("flashBegin".into());
+            transfer::install(&job.port, &job.before, &job.product, &job.bytes, |s| {
+                let _ = progress.send(s);
+            })?;
+            // Cache only the exact bytes that passed the completed transfer. Disk
+            // errors here must never turn a successful write into a retry prompt.
+            let kept = library::retain_install(&app, &job.release, &job.bytes).is_ok();
+            Ok(serde_json::json!({"id":job.product,"saved":saved,"kept":kept}))
+        })
+        .await
+        .map_err(|e| e.to_string())?
     }
 }
-pub fn lock() -> Result<(std::sync::MutexGuard<'static, ()>, std::os::unix::net::UnixDatagram), String> {
-    let local = MIDI.try_lock().map_err(|_| "@deck:busy")?;
-    Ok((local, access::acquire()?))
-}
+#[cfg(deck_hardware)]
+pub(crate) use device::{lock, remember_chip, writing};
 fn package(f: &Value) -> Result<String, String> {
     let pkg = f["pkg"].as_str().unwrap_or_default();
     let file = pkg.strip_prefix("fw/").unwrap_or_default();
@@ -216,7 +393,7 @@ fn extract_v14(prefix: &[u8]) -> Result<Vec<u8>, String> {
 fn fetch_v14(url: &str, progress: &tauri::ipc::Channel<String>) -> Result<Vec<u8>, String> {
     use std::{io::Read, process::Stdio};
     const LIMIT: usize = 4 * 1024 * 1024;
-    let mut child = Command::new("curl")
+    let mut child = crate::system_curl()
         .args(["-q", "-fsS", "--max-time", "150", url])
         .stdout(Stdio::piped())
         .spawn()
@@ -268,54 +445,6 @@ fn local_match(c: &Value, id: &str, digest: &str) -> Result<Value, String> {
     Ok(first.clone())
 }
 
-fn stage(f: Value, bytes: Vec<u8>, stock: bool, custom: bool) -> Result<Value, String> {
-    check(&bytes, &f)?;
-    let product = f["product"].as_str().ok_or("@deck:hashError")?.to_owned();
-    let mut summary = serde_json::json!({"product":product,"name":f["name"],"version":f["version"],"size":bytes.len()});
-    if custom {
-        summary["custom"] = true.into();
-        summary["digest"] = f["sha256"].clone();
-    }
-    let _lock = lock()?;
-    *READY.lock().unwrap() = None;
-    if !stock && !custom && package(&f).is_err() {
-        summary["issue"] = "@deck:noPackage".into();
-        return Ok(summary);
-    }
-    let (port, before) = match transfer::inspect() {
-        Ok(pair) => pair,
-        Err(reason) => {
-            summary["issue"] = reason.into();
-            return Ok(summary);
-        }
-    };
-    let chip = CHIP
-        .lock()
-        .unwrap()
-        .as_ref()
-        .filter(|(device, _)| device == &port)
-        .map(|(_, id)| *id);
-    let needs_word = confirmation_policy(custom, &product, chip)?;
-    summary["needsWord"] = needs_word.into();
-    let ticket = NEXT.fetch_add(1, Ordering::SeqCst);
-    summary["stock"] = stock.into();
-    summary["legacy"] = (stock && product == "FM-1_014").into();
-    summary["before"] = before.clone().into();
-    summary["ticket"] = ticket.into();
-    *READY.lock().unwrap() = Some(Prepared {
-        release: f,
-        needs_word,
-        custom,
-        ticket,
-        created: Instant::now(),
-        port,
-        before,
-        product,
-        bytes,
-    });
-    Ok(summary)
-}
-
 fn acquire(
     id: &str,
     digest: &str,
@@ -337,116 +466,6 @@ fn acquire(
     let _ = progress.send("verify".into());
 
     Ok((f, bytes, stock))
-}
-#[tauri::command]
-pub async fn prepare(
-    id: String,
-    digest: String,
-    version: String,
-    progress: tauri::ipc::Channel<String>,
-) -> Result<Value, String> {
-    tauri::async_runtime::spawn_blocking(move || {
-        let (f, bytes, stock) = acquire(&id, &digest, &version, &progress)?;
-        stage(f, bytes, stock, false)
-    })
-    .await
-    .map_err(|e| e.to_string())?
-}
-#[tauri::command]
-pub async fn prepare_file(
-    app: tauri::AppHandle,
-    request: tauri::ipc::Request<'_>,
-) -> Result<Value, String> {
-    let id = request
-        .headers()
-        .get("x-deck-id")
-        .and_then(|v| v.to_str().ok())
-        .ok_or("@deck:noId")?
-        .to_owned();
-    let tauri::ipc::InvokeBody::Raw(raw) = request.body() else {
-        return Err("@deck:fileError".into());
-    };
-    if !(960..=16000000).contains(&raw.len()) {
-        return Err("@deck:sizeError".into());
-    }
-    let bytes = raw.clone();
-    tauri::async_runtime::spawn_blocking(move || {
-        let c: Value = serde_json::from_str(&cached(&app)).map_err(|e| e.to_string())?;
-        let digest = format!("{:x}", Sha256::digest(&bytes));
-        let f = match local_match(&c, &id, &digest) {
-            Ok(f) => f,
-            Err(e) if id.is_empty() && e == "@deck:unknown" => {
-                let f = local::inspect(&bytes, &digest).ok_or("@deck:invalidLocal")?;
-                return stage(f, bytes, false, true);
-            }
-            Err(e) => return Err(e),
-        };
-        let stock = STOCK.iter().any(|row| row.3 == digest);
-        stage(f, bytes, stock, false)
-    })
-    .await
-    .map_err(|e| e.to_string())?
-}
-#[tauri::command]
-pub async fn install(
-    app: tauri::AppHandle,
-    auto_backup: bool,
-    ticket: u64,
-    confirmation: String,
-    custom_confirmed: bool,
-    legacy_confirmed: bool,
-    flash_id: String,
-    progress: tauri::ipc::Channel<String>,
-) -> Result<Value, String> {
-    tauri::async_runtime::spawn_blocking(move || {
-        let _lock = lock()?;
-        let mut job = READY.lock().unwrap().take().ok_or("@deck:again")?;
-        if !allowed_chip(&job.product, &flash_id) {
-            return Err("@deck:chipUnknown".into());
-        }
-        if (job.custom && !custom_confirmed)
-            || (job.product == "FM-1_014" && !legacy_confirmed)
-            || job.ticket != ticket
-            || job.created.elapsed() > Duration::from_secs(300)
-            || !confirmed(job.needs_word, auto_backup, &confirmation)
-        {
-            return Err("@deck:expired".into());
-        }
-        ACTIVE.store(true, Ordering::SeqCst);
-        let _guard = Guard;
-        let mut saved = Value::Null;
-        if auto_backup {
-            let _ = progress.send("backupBegin".into());
-            if transfer::selected()? != job.port {
-                return Err("@deck:deviceChanged".into());
-            }
-            let (socket, _) = transfer::profile_keys(&job.port);
-            let short = if job.before.len() > 8 {
-                job.before[..8].to_owned()
-            } else {
-                job.before.clone()
-            };
-            let (report, back) =
-                reader::session(app.clone(), true, None, socket, short, false, &progress)?;
-            check_return(&report, &job.before, &job.product)?;
-            job.port = back;
-            saved = report["saved"].clone();
-            let _ = progress.send(format!(
-                "backupOK:{}",
-                report["saved"]["file"].as_str().unwrap_or_default()
-            ));
-        }
-        let _ = progress.send("flashBegin".into());
-        transfer::install(&job.port, &job.before, &job.product, &job.bytes, |s| {
-            let _ = progress.send(s);
-        })?;
-        // Cache only the exact bytes that passed the completed transfer. Disk
-        // errors here must never turn a successful write into a retry prompt.
-        let kept = library::retain_install(&app, &job.release, &job.bytes).is_ok();
-        Ok(serde_json::json!({"id":job.product,"saved":saved,"kept":kept}))
-    })
-    .await
-    .map_err(|e| e.to_string())?
 }
 #[cfg(test)]
 mod tests {

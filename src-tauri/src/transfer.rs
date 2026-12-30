@@ -203,12 +203,7 @@ fn request(packet: &[u8]) -> Option<(u32, usize, u8)> {
         d[6],
     ))
 }
-pub(super) fn image(raw: &[u8]) -> Vec<u8> {
-    raw.iter()
-        .enumerate()
-        .filter_map(|(i, &b)| (i >= 960 || i % 48 != 47).then_some(b))
-        .collect()
-}
+use super::local::image;
 fn serve(m: &mut impl Wire, img: &[u8], finish: u32, report: &impl Fn(String)) -> Res<()> {
     let first = finish == FIRST;
     let idle = Duration::from_secs(if first { 10 } else { 180 });

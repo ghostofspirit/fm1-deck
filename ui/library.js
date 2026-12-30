@@ -44,7 +44,7 @@ async function showLibrary(){
    if(!row.bad){
     if(!row.stock)instrumentButton(entry,t('play'),()=>openStudio({...row,savedOffline:true}));
     const blocked=restricted(row.product);
-    instrumentButton(entry,blocked?t('blockedChip'):t('flash'),()=>prepareFlash(row,null,true),!blocked).disabled=!!blocked;
+    if(!playerMode)instrumentButton(entry,blocked?t('blockedChip'):t('flash'),()=>prepareFlash(row,null,true),!blocked).disabled=!!blocked;
    }
    const remove=instrumentButton(entry,t('removeLocal'),()=>{
     remove.textContent=t('confirmRemove');

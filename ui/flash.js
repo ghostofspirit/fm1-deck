@@ -45,11 +45,12 @@ function showFactory(){
  });
 }
 function show(f){
- const options=f.editorOnly?'':('<div id="options" class="line">'+(canFlash(f)?'<button class="on" id="portal">'+t(hasUpdate(f)?'updateNow':'portalChoice')+'</button>':'')+'<button id="local">'+t('fileChoice')+'</button></div>');
+ const options=playerMode||f.editorOnly?'':('<div id="options" class="line">'+(canFlash(f)?'<button class="on" id="portal">'+t(hasUpdate(f)?'updateNow':'portalChoice')+'</button>':'')+'<button id="local">'+t('fileChoice')+'</button></div>');
  modal(f.name,'<p>'+maker(f)+' · '+esc(f.version)+' · '+esc(f.lic||genre(f))+'</p>'+versionBadge(f,true)+pic(f)+badge(f)+stats(f)+options+
   '<p id="notice">'+t(f.editorOnly?'notVerified':canFlash(f)?'explain':'unsupported')+'</p><p id="descriptionText">'+esc(f.what)+'</p><div class="line" id="detailTools"></div><div class="line">'+demo(f)+link(f.release,t('release'))+link(f.page||base+'#fw-'+encodeURIComponent(f.id),f.page?'FM1 Editor':'Hub')+'<button id="save" aria-label="'+t('favorite')+'">'+heart(f)+'</button></div>');
  detailTools(f);
  el('save').onclick=()=>{toggle(f);el('save').textContent=heart(f)};
+ if(playerMode){el('notice').hidden=true;if(canFlash(f))el('detailTools').append(keepButton(f))}
  if(el('portal'))el('options').append(keepButton(f));
  if(el('portal'))el('portal').onclick=()=>prepareFlash(f);
  if(el('local'))el('local').onclick=()=>chooseFile(f);

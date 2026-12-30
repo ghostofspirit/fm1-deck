@@ -56,7 +56,7 @@ pub async fn release_details(
 }
 fn ollama(path: &str, payload: Option<&Value>) -> Result<Value, String> {
     let err = "@deck:noTranslator";
-    let mut cmd = Command::new("curl");
+    let mut cmd = crate::system_curl();
     cmd.args([
         "-q",
         "--noproxy",

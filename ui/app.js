@@ -1,4 +1,5 @@
 'use strict';
+let playerMode=false;
 const el=id=>document.getElementById(id), base='https://thefirmwarehub.com/', dialog=el('detail');
 const esc=x=>String(x??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
 const link=(url,title,cl='')=>/^https:\/\//i.test(url)?'<a target="_blank" rel="noopener noreferrer" class="'+cl+'" href="'+esc(url)+'">'+title+'</a>':'';
@@ -42,10 +43,10 @@ function more(){
  for(const f of list.slice(num,num+24)){
  const a=document.createElement('article');
  const upgrade=hasUpdate(f);
- a.innerHTML='<button>'+pic(f)+'<span>'+esc(f.name)+'</span><small>'+esc(genre(f))+'</small></button><button class="heart" aria-label="'+t('favorite')+'">'+heart(f)+'</button><small>'+maker(f)+'</small>'+versionBadge(f)+badge(f)+stats(f)+'<div class="actions">'+playAction(f)+(!canFlash(f)?'<button class="overview">'+t('details')+'</button>':'<button class="flash" title="'+t('prepareTip')+'">'+t(upgrade?'updateNow':'flash')+'</button>')+'</div>';
+ a.innerHTML='<button>'+pic(f)+'<span>'+esc(f.name)+'</span><small>'+esc(genre(f))+'</small></button><button class="heart" aria-label="'+t('favorite')+'">'+heart(f)+'</button><small>'+maker(f)+'</small>'+versionBadge(f)+badge(f)+stats(f)+'<div class="actions">'+playAction(f)+(playerMode||!canFlash(f)?'<button class="overview">'+t('details')+'</button>':'<button class="flash" title="'+t('prepareTip')+'">'+t(upgrade?'updateNow':'flash')+'</button>')+'</div>';
  a.firstChild.onclick=()=>show(f);listenButton(a,f);
  a.querySelector('.heart').onclick=()=>toggle(f);
- if(canFlash(f))a.querySelector('.flash').onclick=()=>prepareFlash(f);
+ if(!playerMode&&canFlash(f))a.querySelector('.flash').onclick=()=>prepareFlash(f);
  else a.querySelector('.overview').onclick=()=>show(f);
  el('grid').append(a);num++
  }covers(el('grid'));el('more').hidden=num>=list.length
@@ -151,6 +152,7 @@ function support(f){
  return 'uncertain';
 }
 function badge(f){
+ if(playerMode)return '';
  const kind=support(f);
  return '<small class="support '+kind+'">'+t(kind)+'</small>';
 }
@@ -176,7 +178,7 @@ function showDevice(){
  button.onclick=f.stock?showFactory:()=>show(f);button.hidden=false;
 }
 async function scan(force=false){
- if(scanning||transferring||preparing)return;scanning=true;let changed=true;
+ if(playerMode||scanning||transferring||preparing)return;scanning=true;let changed=true;
  try{
  const names=await call('detect',{list:true});
  if(!force&&names===prev){changed=false;return}

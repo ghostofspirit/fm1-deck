@@ -3,7 +3,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 id=studio.serotoninja.fm1deck
 version=$(sed -n 's/^version="\([^"]*\)"/\1/p' src-tauri/Cargo.toml)
-grep -Fxq "Version: $version" packaging/fm1-deck.spec
+grep -Fxq "Version: ${version%%-*}" packaging/fm1-deck.spec
 [[ $(uname -m) == x86_64 ]]
 export CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-$PWD/src-tauri/target}"
 cargo build --manifest-path src-tauri/Cargo.toml --release --locked

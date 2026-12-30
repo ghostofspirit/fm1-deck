@@ -3,8 +3,8 @@
 %global __brp_strip %{nil}
 %global debug_package %{nil}
 Name: fm1-deck
-Version: 1.0.0
-Release: 1%{?dist}
+Version: 1.1.0
+Release: 0.1.beta1%{?dist}
 Summary: Firmware catalog and MIDI identification for the M-VAVE FM-1
 License: GPL-3.0-only AND CC-BY-4.0 AND MIT
 URL: https://github.com/ghostofspirit/fm1-deck

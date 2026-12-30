@@ -75,6 +75,7 @@ fn append(
     pcm: &[u8],
     last: bool,
 ) -> Result<String, String> {
+    #[cfg(unix)]
     use std::os::unix::fs::OpenOptionsExt;
     if id.is_empty()
         || id.len() > 100
@@ -95,12 +96,11 @@ fn append(
     let mut take = if offset == 0 {
         fs::create_dir_all(dir).map_err(|_| ERROR)?;
         let path = dir.join(format!("FM1-{id}.wav"));
-        let file = fs::OpenOptions::new()
-            .create_new(true)
-            .write(true)
-            .mode(0o600)
-            .open(&path)
-            .map_err(|_| ERROR)?;
+        let mut opts = fs::OpenOptions::new();
+        opts.create_new(true).write(true);
+        #[cfg(unix)]
+        opts.mode(0o600);
+        let file = opts.open(&path).map_err(|_| ERROR)?;
         Take {
             id: id.to_owned(),
             path,
@@ -175,12 +175,26 @@ pub async fn wav_chunk(
 
 #[tauri::command]
 pub fn recordings_folder(app: tauri::AppHandle) -> Result<(), String> {
+    #[cfg(target_os = "linux")]
     use gtk::gio::prelude::*;
     let dir = folder(&app)?;
     fs::create_dir_all(&dir).map_err(|_| ERROR)?;
-    let uri = gtk::gio::File::for_path(dir).uri();
-    gtk::gio::AppInfo::launch_default_for_uri(&uri, None::<&gtk::gio::AppLaunchContext>)
-        .map_err(|_| ERROR.into())
+    #[cfg(not(target_os = "linux"))]
+    {
+        let opener = if cfg!(windows) {
+            "explorer.exe"
+        } else {
+            "/usr/bin/open"
+        };
+        Command::new(opener).arg(dir).spawn().map_err(|_| ERROR)?;
+        Ok(())
+    }
+    #[cfg(target_os = "linux")]
+    {
+        let uri = gtk::gio::File::for_path(dir).uri();
+        gtk::gio::AppInfo::launch_default_for_uri(&uri, None::<&gtk::gio::AppLaunchContext>)
+            .map_err(|_| ERROR.into())
+    }
 }
 
 #[test]
