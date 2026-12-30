@@ -220,3 +220,6 @@ article .versionTag{padding:7px 15px 0}
  *,*::before,*::after{transition:none!important;animation:none!important;scroll-behavior:auto!important}
  article:hover img{transform:none}
 }
+
+.checkArea .snapshotContents b{overflow-wrap:anywhere;white-space:normal}
+.checkArea [role=status]>.snapshotContents{margin-top:10px}

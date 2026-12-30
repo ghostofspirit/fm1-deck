@@ -28,3 +28,12 @@ assert.equal(button.dataset.stage,undefined);
 card.problem('Removed','@deck:packageGone');
 assert.equal(article.note.textContent,'Removed');
 assert.equal(article.note.action,'refreshCard');
+// copyToChannel copies immediately. A later mix would be audible only in exports.
+const frame={left:[0],right:[0]},monitor=[];
+const audioContext={createBuffer:(channels,length,rate)=>{
+ assert.deepEqual([channels,length,rate],[2,1,44100]);
+ return {copyToChannel:(samples,i)=>monitor[i]=samples.slice()};
+}};
+ctx.monitorBuffer({mix:({left,right})=>{left[0]=.4;right[0]=-.1}},audioContext,frame);
+assert.deepEqual(monitor,[[.4],[-.1]]);
+assert.deepEqual(monitor,[frame.left,frame.right]);

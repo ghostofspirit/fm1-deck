@@ -4,6 +4,10 @@
 
 **Play a firmware release on your computer before installing it on your M-VAVE FM-1.** With FM-1 Deck, you can compare the same phrase on three virtual instruments, record a take and return to your saved projects on the synth. All you need to try the emulator is a Linux computer.
 
+**Studio 1.1 beta** · [Playing a set](docs/STUDIO.md) · [Test builds in Actions](https://github.com/ghostofspirit/fm1-deck/actions/workflows/studio-beta.yml?query=branch%3Afeature%2Fdeck-1.1-studio)
+
+This development branch adds saved virtual instruments, four loop pads, personal MIDI phrases, blind comparison with level matching, MIDI Learn and .fm1save exchange. Windows x64 and universal macOS builds are unsigned by a publisher and support virtual instruments only. Linux retains hardware support. The stable downloads and videos below describe 1.0.
+
 **Get 1.0.0 for Linux x86_64**　 [Fedora 45 · RPM](https://github.com/ghostofspirit/fm1-deck/releases/download/v1.0.0/fm1-deck-1.0.0-1.fc45.x86_64.rpm) · [Flatpak](https://github.com/ghostofspirit/fm1-deck/releases/download/v1.0.0/fm1-deck-1.0.0-x86_64.flatpak) · [SHA256SUMS](https://github.com/ghostofspirit/fm1-deck/releases/download/v1.0.0/SHA256SUMS)
 
 **Video tour** · English · 1:36 · 1080p
@@ -186,7 +190,9 @@ Use **Backups → Create backup** before flashing. Save edits on the synth first
 
 **Review and restore** previews the selected copy. After typing RESTORE and clicking the write button, Deck backs up current memory, checks chip and unit ID and restores firmware and data while preserving the installed bootloader. SHA-256 checks file integrity. Use only your own trusted backups.
 
-**Hardware check with Felucca 1.8.6.** Deck 0.8.0 restored one modified sector for project A on an FM-1 with the stock bootloader and Flash ID 0x856014. After power cycling, A was empty again and the running version and tempo matched the backup. Switching versions and recovering a populated project from a snapshot remain untested on hardware.
+**Hardware check with Felucca 1.8.6.** Deck 0.8.0 restored one modified sector for project A on an FM-1 with the stock bootloader and Flash ID 0x856014. After power cycling, A was empty again and the running version and tempo matched the backup. A separate test of the 1.1 restore path recovered a populated slot A on Felucca 1.8.6. A temporary tempo change altered one sector. After removing power, all 3,840 project bytes read over MIDI matched the original backup. Cross-version restores still need a hardware test.
+
+In the 1.1 beta, **What will change on the synth?** can compare saved slots A–D and user presets U01–U32 for a matching Felucca version. Selecting **Stop and compare** stops playback and reads the editor's current memory. The automatic check only reads version, tempo and occupied slots. Neither comparison includes settings, samples or the autosave image.
 
 [Felucca retains its project slots in RAM across a soft restart](https://github.com/hugelton/Felucca/blob/v1.8.6/firmware/src/project.c#L3-L6). A project can remain visible after a verified write. Only after Deck confirms the write and the FM-1 is running again, power it off, unplug USB for 10 seconds, reconnect to the same port and power on. Leave the report open for an automatic check in Deck 0.8.1 or later. You can also use **Backups → Backup contents → Compare via MIDI** at any time without restarting or writing. If a write error appears, keep power and USB connected.
 

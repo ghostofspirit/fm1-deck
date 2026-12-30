@@ -214,6 +214,56 @@ function differentProjects(record,state){
  if(projects.some(p=>p!==null&&!valid(p?.crc))||crc.some(n=>n!==null&&!valid(n)))return null;
  return projects.flatMap((p,i)=>(p?.crc??null)===crc[i]?[]:[slotLetter(i)]);
 }
+// Compare only saved A–D and U01–U32. Felucca's live project is not the
+// autosave on flash, and its settings and samples are outside this preview.
+function restoreChanges(record,state){
+ const result={add:[],replace:[],remove:[],unknown:[]};
+ const classify=(label,from,to)=>{
+  if(from!==to)result[from===null?'add':to===null?'remove':'replace'].push(label);
+ };
+ if(differentProjects(record,state)===null)result.unknown.push('A–D');
+ else record.content.projects.forEach((p,i)=>classify(slotLetter(i),state.checksums[i],p?.crc??null));
+ const digest=v=>typeof v==='string'&&/^[0-9a-f]{64}$/.test(v);
+ const list=record.content?.presets;
+ if(record.content?.partial!==false||!Array.isArray(list)||!Array.isArray(state.presets)||state.presets.length!==32||
+    state.presets.some(v=>v!==null&&!digest(v))||
+    list.some(p=>!Number.isInteger(p.slot)||p.slot<1||p.slot>32||!digest(p.digest))||
+    new Set(list.map(p=>p.slot)).size!==list.length){
+  result.unknown.push('U01–U32');
+ }else{
+  const target=new Map(list.map(p=>[p.slot,p.digest]));
+  state.presets.forEach((v,i)=>classify('U'+String(i+1).padStart(2,'0'),v,target.get(i+1)??null));
+ }
+ return result;
+}
+function previewRestore(input,record,link){
+ const area=document.createElement('details'),label=document.createElement('summary');
+ area.className='checkArea';label.textContent=t('restoreChanges');area.append(label);
+ const warning=document.createElement('p'),output=document.createElement('div');
+ warning.textContent=t('checkStops');area.append(warning);
+ const button=instrumentButton(area,t('checkNow'),async()=>{
+  if(scanning||transferring||preparing)return;
+  const reason=reportCanCheck(record,link);
+  if(reason){output.textContent=t(reason);return}
+  button.disabled=true;
+  input.value='';input.oninput();input.disabled=true;
+  try{
+   const state=await readProjects(output,record,true);
+   if(!state||!area.isConnected||liveComparison(record,state)==='liveVersionDiff')return;
+   const changes=restoreChanges(record,state);
+   const detail=document.createElement('div');detail.className='snapshotContents';
+   for(const [key,slots] of Object.entries(changes)){
+    if(!slots.length)continue;
+    const line=document.createElement('div'),names=document.createElement('b');
+    names.textContent=slots.join(', ');line.append(t('change_'+key),names);detail.append(line);
+   }
+   if(!detail.childElementCount)detail.textContent=t('vaultEqual');
+   const note=document.createElement('p');note.textContent=t('previewLimit');
+   output.replaceChildren(detail,note);
+  }finally{button.disabled=input.disabled=false}
+ });
+ area.append(output);input.closest('label').before(area);
+}
 function projectHelp(box){
  const more=document.createElement('details'),label=document.createElement('summary'),steps=document.createElement('ol');
  label.textContent=t('saveProjectHelp');
@@ -243,6 +293,11 @@ async function readProjects(box,record=null,contents=false){
    const detail=document.createElement('p');
    detail.textContent=diff===null?t('liveNoCompare'):diff.length?t('projectsDifferent',{slots:diff.join(', ')}):t('projectsEqual');
    box.append(detail);
+   const changes=restoreChanges(record,state);
+   const slots=[...changes.add,...changes.replace,...changes.remove].filter(k=>k.startsWith('U'));
+   const presets=document.createElement('p');
+   presets.textContent=t('userPresets')+' · '+(changes.unknown.includes('U01–U32')?t('unreadable'):slots.length?t('vaultDiff')+' '+slots.join(', '):t('vaultSame'));
+   box.append(presets);
   }else if(comparison){
    const projects=record.content?.projects;
    if(comparison==='liveSlotsDiff'){
@@ -316,7 +371,7 @@ function makeCheckPanel(box,record,link,previous=null){
    const state=await readProjects(live,record,contents);
    if(!state||!area.isConnected)return;
    const comparison=liveComparison(record,state);
-   compare.hidden=['liveVersionDiff','liveNoCompare'].includes(comparison)||!record.content?.projects?.some(Boolean);
+   compare.hidden=['liveVersionDiff','liveNoCompare'].includes(comparison);
    // Only give power-off instructions on a successfully completed restore.
    // An arbitrary backup comparison is never evidence of a recent write.
    if(!previous||comparison==='liveVersionDiff')return;

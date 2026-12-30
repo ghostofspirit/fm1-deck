@@ -42,6 +42,13 @@ async function previewBytes(f,s){
  soundCache.set(r.sha256,bytes);
  return bytes;
 }
+function monitorBuffer(s,ctx,data){
+ // The monitor and WAV tap must receive the same mixed samples.
+ s.mix?.(data);
+ const buffer=ctx.createBuffer(2,data.left.length,44100);
+ buffer.copyToChannel(data.left,0);buffer.copyToChannel(data.right,1);
+ return buffer;
+}
 async function startSound(f,ui,button,preview,mode){
  endSound();
  const s=session={id:String(performance.now()),button,pending:0,peak:0,time:0};
@@ -118,8 +125,7 @@ async function startSound(f,ui,button,preview,mode){
     testTick(s,data.ms);
     if(session!==s)return;
    }
-   const buffer=ctx.createBuffer(2,1024,44100);
-   buffer.copyToChannel(data.left,0);buffer.copyToChannel(data.right,1);
+   const buffer=monitorBuffer(s,ctx,data);
    const src=ctx.createBufferSource();src.buffer=buffer;src.connect(gain);
    s.time=Math.max(ctx.currentTime+.006,s.time);
    src.start(s.time);s.time+=buffer.duration;
@@ -269,7 +275,6 @@ function openStudio(f,selection){
    meter.nextElementSibling.textContent=pct+'%';
   },
   paint(data){
-   if(session?.mix)session.mix(data);
    tape.feed(data);
    const {lcd,leds:values}=data;
    if(lcd){

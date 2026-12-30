@@ -78,12 +78,27 @@ pub fn inspect(data: &[u8], firmware: &str) -> Value {
     let projects: Vec<_> = (0..4)
         .map(|i| project(latest(data, 0x97000 + i * 2 * BLOCK, 1 + i as u16)))
         .collect();
+    let banks = [latest(data, 0xdc000, 5), latest(data, 0xde000, 6)];
+    let patches = library::patches(data);
+    let (presets, unreadable) = preset_index(banks, patches.as_deref().map_err(|_| ()));
+    json!({"projects":projects,"autosave":project(latest(data,0xe5000,9)),"presets":presets,"partial":unreadable})
+}
+
+// The editor returns the same saved banks as the flash records, without headers.
+pub(crate) fn preset_index(
+    banks: [Result<&[u8], ()>; 2],
+    ext: Result<&[u8], ()>,
+) -> (Vec<Value>, bool) {
     let mut presets = Vec::new();
-    let ext = library::patches(data);
     let mut unreadable = ext.is_err();
     let ext = ext.unwrap_or_default();
-    for bank in 0..2 {
-        let Ok(b) = latest(data, 0xdc000 + bank * 2 * BLOCK, 5 + bank as u16) else {
+    if !ext.is_empty()
+        && (ext.len() != 3728 || &ext[..4] != b"UPF6" || half(ext, 4) != 1 || half(ext, 6) != 32)
+    {
+        return (presets, true);
+    }
+    for (bank, bytes) in banks.into_iter().enumerate() {
+        let Ok(b) = bytes else {
             unreadable = true;
             continue;
         };
@@ -109,10 +124,10 @@ pub fn inspect(data: &[u8], firmware: &str) -> Value {
                 unreadable = true;
                 continue;
             }
-            presets.push(json!({"slot":bank*16+i+1,"name":title,"engine":p[2],"digest":library::signature(p,&ext,bank*16+i)}));
+            presets.push(json!({"slot":bank*16+i+1,"name":title,"engine":p[2],"digest":library::signature(p,ext,bank*16+i)}));
         }
     }
-    json!({"projects":projects,"autosave":project(latest(data,0xe5000,9)),"presets":presets,"partial":unreadable})
+    (presets, unreadable)
 }
 
 #[cfg(test)]

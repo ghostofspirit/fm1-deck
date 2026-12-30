@@ -139,7 +139,10 @@ async function readerDialog(mode='info',record=null,dir=''){
  el('backChip').onclick=()=>fromPassport?dialog.close():backup||restore?showBackups():chipPanel();
  if(restore){
   const btn=el('readStart');btn.disabled=true;
-  el('restoreConfirm').oninput=e=>btn.disabled=e.target.value!==t('restoreWord');
+  const input=el('restoreConfirm');
+  input.oninput=()=>btn.disabled=input.value!==t('restoreWord');
+  if(record.content&&feluccaLiveAvailable()&&record.firmware.toLowerCase()==='felucca v'+installedVersion)
+   previewRestore(input,record,{socket,serial:serialKey});
  }
  el('readStart').onclick=async()=>{
   if(transferring||preparing||scanning)return;

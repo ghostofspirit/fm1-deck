@@ -48,24 +48,33 @@ fn read_state(m: &mut impl Wire) -> Res<Value> {
     Ok(serde_json::json!({"version":v,"bpm":bpm,"used":used}))
 }
 
-// Felucca EDITOR_PROTOCOL.md, BACKUP_LIST (65). Only return checksums for
-// project objects 2–5. Neither presets nor project bytes cross the IPC boundary.
+// Felucca EDITOR_PROTOCOL.md, BACKUP_LIST (65) and BACKUP_GET (66).
+// Only return project checksums and preset slot digests. No arbitrary
+// object IDs, offsets, or raw music data cross the IPC boundary.
 const LIST: &[u8] = &[240, 125, 70, 76, 65, 247];
-fn project_checksums(m: &mut impl Wire) -> Res<[Option<u32>; 4]> {
+fn number(b: &[u8]) -> u32 {
+    b.iter()
+        .rev()
+        .fold(0u32, |n, byte| (n << 7) | u32::from(*byte))
+}
+struct Inventory {
+    checksums: [Option<u32>; 4],
+    banks: [(u32, u32); 3],
+}
+fn inventory(m: &mut impl Wire) -> Res<Inventory> {
     let packet = response(m, LIST)?;
     if packet.len() != 9 + 13 * 11 || packet[5..8] != [1, 0, 13] {
         return Err(INVALID.into());
     }
     let mut result = [None; 4];
     let ids = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 32, 33, 34];
-    let number = |b: &[u8]| {
-        b.iter()
-            .rev()
-            .fold(0u32, |n, byte| (n << 7) | u32::from(*byte))
-    };
+    let mut banks = [(0, 0); 3];
     for (r, id) in packet[8..packet.len() - 1].chunks_exact(11).zip(ids) {
         if r[0] != id || r[5] > 15 || r[10] > 15 || r.iter().any(|b| *b > 127) {
             return Err(INVALID.into());
+        }
+        if let Some(i) = [6, 7, 9].iter().position(|v| *v == id) {
+            banks[i] = (number(&r[1..6]), number(&r[6..]));
         }
         if (2..=5).contains(&id) {
             let crc = number(&r[6..]);
@@ -76,7 +85,70 @@ fn project_checksums(m: &mut impl Wire) -> Res<[Option<u32>; 4]> {
             }
         }
     }
-    Ok(result)
+    Ok(Inventory {
+        checksums: result,
+        banks,
+    })
+}
+fn bank_bytes(m: &mut impl Wire, id: u8, (len, crc): (u32, u32)) -> Res<Vec<u8>> {
+    let max = match id {
+        6 | 7 => 3080,
+        9 => 3728,
+        _ => return Err(INVALID.into()),
+    };
+    if len == 0 && crc == 0 {
+        return Ok(vec![]);
+    }
+    if len != max {
+        return Err(INVALID.into());
+    }
+    let mut out = Vec::with_capacity(len as usize);
+    while out.len() < len as usize {
+        let offset = out.len();
+        let count = (len as usize - offset).min(256);
+        let mut req = [240, 125, 70, 76, 66, id, 0, 0, 0, 0, 0, 0, 0, 247];
+        req[6] = (offset & 127) as u8;
+        req[7] = (offset >> 7) as u8;
+        req[11] = (count & 127) as u8;
+        req[12] = (count >> 7) as u8;
+        m.send(&req)?;
+        let reply = m.packet(Duration::from_secs(2))?;
+        if reply.len() != 15 + count + count.div_ceil(7)
+            || reply[..6] != req[..6]
+            || reply[6] != 0
+            || reply[7..14] != req[6..13]
+            || reply.last() != Some(&247)
+        {
+            return Err(INVALID.into());
+        }
+        for group in reply[14..reply.len() - 1].chunks(8) {
+            if group[0] >> (group.len() - 1) != 0 || group.iter().any(|b| *b > 127) {
+                return Err(INVALID.into());
+            }
+            for (i, &byte) in group[1..].iter().enumerate() {
+                out.push(byte | (((group[0] >> i) & 1) << 7));
+            }
+        }
+    }
+    if out.len() != len as usize || crc32fast::hash(&out) != crc {
+        return Err(INVALID.into());
+    }
+    Ok(out)
+}
+fn preset_digests(m: &mut impl Wire, banks: [(u32, u32); 3]) -> Res<Value> {
+    let a = bank_bytes(m, 6, banks[0])?;
+    let b = bank_bytes(m, 7, banks[1])?;
+    let ext = bank_bytes(m, 9, banks[2])?;
+    let (presets, partial) = crate::felucca::preset_index([Ok(&a), Ok(&b)], Ok(&ext));
+    if partial {
+        return Err(INVALID.into());
+    }
+    let mut slots = vec![Value::Null; 32];
+    for p in presets {
+        let slot = p["slot"].as_u64().ok_or(INVALID)? as usize;
+        slots[slot - 1] = p["digest"].clone();
+    }
+    Ok(slots.into())
 }
 #[tauri::command]
 pub async fn felucca_status(socket: String, expected: String) -> Res<Value> {
@@ -108,7 +180,7 @@ async fn query(socket: String, expected: String, compare: bool) -> Res<Value> {
             if selected()? != port {
                 return Err("@deck:connectionChanged".into());
             }
-            let checksums = project_checksums(&mut wire)?;
+            let Inventory { checksums, banks } = inventory(&mut wire)?;
             if checksums
                 .iter()
                 .enumerate()
@@ -117,6 +189,8 @@ async fn query(socket: String, expected: String, compare: bool) -> Res<Value> {
                 return Err(INVALID.into());
             }
             result["checksums"] = serde_json::json!(checksums);
+            // Unsupported banks must never appear as an empty synth.
+            result["presets"] = preset_digests(&mut wire, banks).unwrap_or(Value::Null);
         }
         if selected()? != port {
             return Err("@deck:connectionChanged".into());
@@ -194,15 +268,66 @@ mod tests {
         }
         v.push(247);
         assert_eq!(
-            project_checksums(&mut List(v.clone())).unwrap(),
+            inventory(&mut List(v.clone())).unwrap().checksums,
             [Some(u32::MAX), None, None, None]
         );
         for (index, value) in [(6, 3), (7, 12), (30, 1), (32, 31), (40, 16), (50, 1)] {
             let mut bad = v.clone();
             bad[index] = value;
-            assert!(project_checksums(&mut List(bad)).is_err());
+            assert!(inventory(&mut List(bad)).is_err());
         }
         v.remove(30);
-        assert!(project_checksums(&mut List(v)).is_err());
+        assert!(inventory(&mut List(v)).is_err());
+    }
+
+    #[test]
+    fn editor_banks_are_bounded_and_checked_before_comparison() {
+        #[derive(Default)]
+        struct Mock {
+            req: Vec<u8>,
+            raw: Vec<u8>,
+            wrong: bool,
+        }
+        impl Wire for Mock {
+            fn send(&mut self, data: &[u8]) -> Res<()> {
+                assert_eq!(&data[..6], &[240, 125, 70, 76, 66, 6]);
+                self.req = data.to_vec();
+                Ok(())
+            }
+            fn packet(&mut self, _: Duration) -> Res<Vec<u8>> {
+                let mut v = self.req[..6].to_vec();
+                v.push(if self.wrong { 1 } else { 0 });
+                v.extend(&self.req[6..13]);
+                let off = number(&self.req[6..11]) as usize;
+                let n = number(&self.req[11..13]) as usize;
+                assert!((1..=256).contains(&n));
+                for part in self.raw[off..off + n].chunks(7) {
+                    v.push(
+                        part.iter()
+                            .enumerate()
+                            .fold(0, |mask, (i, b)| mask | ((b >> 7) << i)),
+                    );
+                    v.extend(part.iter().map(|b| b & 127));
+                }
+                v.push(247);
+                Ok(v)
+            }
+        }
+        let mut m = Mock {
+            raw: vec![0; 3080],
+            ..Default::default()
+        };
+        m.raw[..8].copy_from_slice(b"UPB1\xc0\0\x10\0");
+        m.raw[8..16].copy_from_slice(&[0xa5, 4, 0, 8, b'B', b'A', b'S', b'S']);
+        m.raw[24] = 180;
+        let meta = (3080, crc32fast::hash(&m.raw));
+        let slots = preset_digests(&mut m, [meta, (0, 0), (0, 0)]).unwrap();
+        assert_eq!(slots[0].as_str().unwrap().len(), 64);
+        assert!(slots[1].is_null());
+        assert!(bank_bytes(&mut m, 6, (3080, 1)).is_err());
+        assert!(bank_bytes(&mut m, 6, (u32::MAX, 0)).is_err());
+        assert!(bank_bytes(&mut m, 0, meta).is_err());
+        m.wrong = true;
+        assert!(bank_bytes(&mut m, 6, meta).is_err());
     }
 }

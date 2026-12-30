@@ -70,3 +70,14 @@ assert.deepEqual([...ctx.differentProjects(empty,{checksums:[0,null,0xffffffff,n
 assert.equal(ctx.differentProjects(empty,{checksums:[-1,null,null,null]}),null);
 assert.equal(ctx.differentProjects(occupied,{}),null);
 assert.equal(ctx.differentProjects(record,{checksums:[null,null,null,null]}),null);
+const bank={content:{projects:[{crc:0},null,{crc:12},null],presets:[{slot:2,digest:'a'.repeat(64)}],partial:false}};
+const device={checksums:[0,1,13,44],presets:Array(32).fill(null)};
+device.presets[31]='b'.repeat(64);
+const changes=ctx.restoreChanges(bank,device);
+assert.deepEqual([...changes.add],['U02']);
+assert.deepEqual([...changes.replace],['C']);
+assert.deepEqual([...changes.remove],['B','D','U32']);
+assert.deepEqual([...changes.unknown],[]);
+const unavailable=ctx.restoreChanges(bank,{...device,presets:null});
+assert.deepEqual([...unavailable.unknown],['U01–U32']);
+assert.deepEqual([...unavailable.remove],['B','D']);
