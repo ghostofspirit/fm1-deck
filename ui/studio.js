@@ -319,6 +319,7 @@ function openStudio(f,selection){
    }
    for(const r of box.querySelectorAll('[data-encoder]')){
     let prior=0;r.value='0';
+    r.followMidi=value=>{r.value=String(value);prior=+r.value};
     r.oninput=()=>{s.send({knob:+r.dataset.encoder,delta:+r.value-prior});prior=+r.value};
     r.onchange=()=>{r.value='0';prior=0};
    }

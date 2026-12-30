@@ -14,7 +14,7 @@ async function packageHash(bytes) {
     .map(b => b.toString(16).padStart(2, '0')).join('');
 }
 
-function changedSectors(base, flash) {
+function changedSectors(base, flash, FLASH_SIZE=1<<20, SECTOR_SIZE=4096) {
   if (base.length !== FLASH_SIZE || flash.length !== FLASH_SIZE) throw new Error('invalid flash size');
   const sectors = [];
   // Compare four bytes per iteration; copied snapshots are naturally aligned.

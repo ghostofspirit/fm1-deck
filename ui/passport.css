@@ -183,3 +183,7 @@
  .photoStage {margin:14px auto 28px;width:84%;max-width:430px}
  .synthTools button:last-child {margin-left:0}
 }
+#liveInfo details,.checkArea details {margin-top:10px;font-size:14px;line-height:1.55}
+#liveInfo summary,.checkArea summary {cursor:pointer;font-weight:650}
+#liveInfo ol {padding-inline-start:1.5em;margin:8px 0}
+#liveInfo li+li {margin-top:5px}

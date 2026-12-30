@@ -187,3 +187,5 @@
 .earKeys button[data-failed=true]{color:var(--secondary)}
 @media(max-height:760px){.rack{margin-top:4px}.rackRow button{padding:5px 10px}.bank{padding:9px}.bank p{margin:6px 0 0}}
 @media(prefers-reduced-motion:no-preference){.rack button,.ear button{transition:background .16s,color .16s,transform .15s}.rack button:not(:disabled):active,.ear button:not(:disabled):active{transform:scale(.975)}}
+#detail:has(.ear.blind)>p:first-of-type{display:none}
+#detail:has(.ear.blind) .ear{margin:18px 0 0}

@@ -115,6 +115,7 @@ async function startDeck(){
   messages.libraryHelp=['Здесь можно играть без сети. Сохраняйте инструменты из каталога.','Play offline here. Save instruments from the catalog.'];
   messages.libraryEmpty=['Откройте инструмент и сохраните его для игры без сети.','Open an instrument and save it for offline use.'];
   messages.shortcuts=['/ — поиск · L — вид · F — избранное · F11 — полный экран','/ search · L layout · F favorites · F11 full screen'];
+  messages.keepRelease=['Сохранить для игры без сети','Save for offline play'];
   messages.shopOffline=messages.keepRelease;
   systemLanguage=/^ru\b/i.test(navigator.language)?'ru':'en';
  }else try{systemLanguage=await call('system_language')==='ru'?'ru':'en'}

@@ -176,7 +176,14 @@ function comparisonPlayer(rows,box){
   endSound();blind=!blind;
   if(blind)order=shuffled(available);
   // Preserve the shuffled letters on reveal, including for non-playable entries.
-  else order=order.concat(rows.filter(f=>!order.includes(f)));
+  else {
+   order=order.concat(rows.filter(f=>!order.includes(f)));
+   for(const tr of box.querySelectorAll('tr')){
+    const cells=[...tr.children].slice(1);
+    for(const f of order)tr.append(cells[rows.indexOf(f)]);
+   }
+   rows=order.slice();
+  }
   paint();
  };
  all.disabled=!available.length;selector.disabled=!available.length;

@@ -207,13 +207,28 @@ function liveComparison(record,state){
  if(!record.content.autosave?.bpm)return 'liveSlotsOnly';
  return state.bpm===record.content.autosave.bpm?'liveMatch':'liveTempoDiff';
 }
-async function readProjects(box,record=null){
+function differentProjects(record,state){
+ const projects=record.content?.projects,crc=state.checksums;
+ if(!Array.isArray(crc)||crc.length!==4||!Array.isArray(projects)||projects.length!==4)return null;
+ const valid=n=>Number.isInteger(n)&&n>=0&&n<=0xffffffff;
+ if(projects.some(p=>p!==null&&!valid(p?.crc))||crc.some(n=>n!==null&&!valid(n)))return null;
+ return projects.flatMap((p,i)=>(p?.crc??null)===crc[i]?[]:[slotLetter(i)]);
+}
+function projectHelp(box){
+ const more=document.createElement('details'),label=document.createElement('summary'),steps=document.createElement('ol');
+ label.textContent=t('saveProjectHelp');
+ for(const key of ['projectStep1','projectStep2','projectStep3']){
+  const li=document.createElement('li');li.textContent=t(key);steps.append(li);
+ }
+ more.append(label,steps);box.append(more);
+}
+async function readProjects(box,record=null,contents=false){
  const socket=socketKey,expected=connectedId;
  if(!feluccaLiveAvailable()){box.textContent=t('liveUnavailable');return}
  if(scanning){box.textContent=t('busy');return}
  scanning=true;box.setAttribute('role','status');box.textContent=t('checking');
  try{
-  const state=await call('felucca_status',{socket,expected});
+  const state=await call(contents?'felucca_project_checksums':'felucca_status',{socket,expected});
   if(!box.isConnected)return;
   if(socket!==socketKey||expected!==connectedId){box.textContent=t('connectionChanged');return}
   const filled=state.used.map((used,i)=>used?slotLetter(i):'').filter(Boolean).join(', ');
@@ -222,7 +237,13 @@ async function readProjects(box,record=null){
   info.textContent='Felucca '+state.version+' · '+state.bpm+' BPM';
   if(comparison!=='liveSlotsDiff')info.textContent+=' · '+(filled?t('liveUsed',{slots:filled}):t('liveEmpty'));
   box.replaceChildren(info);
-  if(comparison){
+  if(!record)projectHelp(box);
+  if(contents&&comparison!=='liveVersionDiff'){
+   const diff=differentProjects(record,state);
+   const detail=document.createElement('p');
+   detail.textContent=diff===null?t('liveNoCompare'):diff.length?t('projectsDifferent',{slots:diff.join(', ')}):t('projectsEqual');
+   box.append(detail);
+  }else if(comparison){
    const projects=record.content?.projects;
    if(comparison==='liveSlotsDiff'){
     const detail=document.createElement('div');detail.className='snapshotContents';
@@ -270,26 +291,38 @@ function makeCheckPanel(box,record,link,previous=null){
   if(scanning||transferring||preparing)return;
   await verify();
  });
- area.append(live,hint);
+ const compare=document.createElement('details');
+ const label=document.createElement('summary'),warning=document.createElement('p');
+ label.textContent=t('checkContents');warning.textContent=t('checkStops');
+ compare.append(label,warning);
+ const verifyNow=instrumentButton(compare,t('checkNow'),async()=>{
+  if(scanning||transferring||preparing)return;
+  compare.open=false;
+  await verify(true);
+ });
+ compare.hidden=true;
+ area.append(live,hint,compare);
  box.append(area);
  const cached=cachedSlots(previous,record);
  const generation=prev;
  let sawChange=false;
- async function verify(){
+ async function verify(contents=false){
   if(!area.isConnected||check.disabled)return;
-  check.disabled=true;
+  check.disabled=verifyNow.disabled=true;
   try{
-   hint.hidden=true;
+   hint.hidden=compare.hidden=true;
    const reason=reportCanCheck(record,link);
    if(reason){live.textContent=t(reason);return}
-   const state=await readProjects(live,record);
+   const state=await readProjects(live,record,contents);
    if(!state||!area.isConnected)return;
    const comparison=liveComparison(record,state);
+   compare.hidden=['liveVersionDiff','liveNoCompare'].includes(comparison)||!record.content?.projects?.some(Boolean);
    // Only give power-off instructions on a successfully completed restore.
    // An arbitrary backup comparison is never evidence of a recent write.
    if(!previous||comparison==='liveVersionDiff')return;
-   const stale=comparison==='liveSlotsDiff';
-   const sameOccupancy=cached.length&&!sawChange&&comparison!=='liveNoCompare';
+   const diff=contents?differentProjects(record,state):null;
+   const stale=diff?diff.length>0:comparison==='liveSlotsDiff';
+   const sameOccupancy=!diff&&cached.length&&!sawChange&&comparison!=='liveNoCompare';
    hint.hidden=!(stale||sameOccupancy);
    if(!hint.hidden){
     const title=document.createElement('b');
@@ -298,12 +331,12 @@ function makeCheckPanel(box,record,link,previous=null){
     text.textContent=t(sawChange?'coldStillDifferent':'coldSteps');
     hint.replaceChildren(title,text);
    }
-  }finally{check.disabled=false}
+  }finally{check.disabled=verifyNow.disabled=false}
  }
  box.addEventListener('connectionchange',()=>{
   sawChange=sawChange||generation!==prev;
   if(!connectedId){
-   live.textContent=t('reconnectForCheck');
+   compare.hidden=true;live.textContent=t('reconnectForCheck');
    hint.hidden=true;
    return;
   }

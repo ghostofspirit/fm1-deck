@@ -6,7 +6,7 @@ Object.assign(messages,{
  phraseCompare:['Сравнить на слух','Compare by ear'],phraseEmpty:['До 12 секунд нот. Одна партия прозвучит на разных прошивках.','Record up to 12 seconds of notes. Hear the same part on different instruments.'],
  phraseSaved:['Фраза сохранена на этом компьютере','Phrase saved on this computer'],
  phraseMemory:['Фраза доступна до выхода из Deck','Phrase available until Deck closes'],
- phraseSize:['{n} нот · {s} с','{n} notes · {s} s'],phraseClear:['Удалить фразу','Clear phrase'],
+ phraseSize:['Ноты · {n} · {s} с','Notes · {n} · {s} s'],phraseClear:['Удалить фразу','Clear phrase'],
  phraseWait:['Идёт запись','Recording'],phraseUpdated:['Выбрана ваша фраза. Добавьте инструменты для сравнения.','Your phrase is selected. Pick instruments to compare.'],
  learnStart:['Назначить','Learn'],learnOff:['Без назначений','No mapping'],
  learnReady:['Поверните ручку MIDI-контроллера.','Turn a knob on your MIDI controller.'],
@@ -137,7 +137,7 @@ function bindLearn(s,box,pads,phrase){
  const storageKey=()=> 'deck.mapping.1:'+name;
  const apply=instrumentButton(bar,t('learnReplace'),()=>{map=midiPreset(profile.value);activeProfile=profile.value;save()});
  const arm=instrumentButton(bar,'',()=>{learn=!learn;paint()},true);
- const clear=instrumentButton(bar,t('learnClear'),()=>{forget();save()});
+ const clear=instrumentButton(bar,t('learnClear'),()=>{forget();activeProfile='custom';save()});
  function forget(){for(const k in map)if(map[k]===+target.value)delete map[k]}
  function save(){
   learn=false;last={};paint();
@@ -192,7 +192,7 @@ function bindLearn(s,box,pads,phrase){
   }else{
    const knob=controlIds[action],input=box.querySelector('[data-encoder="'+knob+'"]');
    const delta=v-(last[key]??v);
-   input.value=String(v-64);
+   input.followMidi(v-64);
    if(delta)s.send({knob,delta});
   }
   last[key]=v;

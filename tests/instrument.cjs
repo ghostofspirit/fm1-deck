@@ -63,3 +63,10 @@ storage.set('deck.finish','../other');
 assert.equal(ctx.passportFinish(),'lagoon');
 ctx.localStorage.getItem=()=>{throw Error('disabled')};
 assert.equal(ctx.passportFinish(),'lagoon');
+// Occupied A can still be an entirely different project after a soft reset.
+assert.deepEqual([...ctx.differentProjects(occupied,{checksums:[10,null,null,null]})],[]);
+assert.deepEqual([...ctx.differentProjects(occupied,{checksums:[11,null,null,null]})],['A']);
+assert.deepEqual([...ctx.differentProjects(empty,{checksums:[0,null,0xffffffff,null]})],['A','C']);
+assert.equal(ctx.differentProjects(empty,{checksums:[-1,null,null,null]}),null);
+assert.equal(ctx.differentProjects(occupied,{}),null);
+assert.equal(ctx.differentProjects(record,{checksums:[null,null,null,null]}),null);

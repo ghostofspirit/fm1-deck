@@ -3,16 +3,22 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 export MACOSX_DEPLOYMENT_TARGET=12.0
 rustup target add --toolchain stable aarch64-apple-darwin x86_64-apple-darwin
-for arch in aarch64 x86_64; do
-  cargo +stable build --manifest-path src-tauri/Cargo.toml --release --locked --features player --target "$arch-apple-darwin"
-done
+host=$(rustc +stable -vV | sed -n 's/^host: //p')
+case "$host" in
+  aarch64-apple-darwin) other=x86_64-apple-darwin ;;
+  x86_64-apple-darwin) other=aarch64-apple-darwin ;;
+  *) echo "Expected a macOS build host" >&2; exit 1 ;;
+esac
+cargo +stable build --manifest-path src-tauri/Cargo.toml --release --locked --features player
+cargo +stable build --manifest-path src-tauri/Cargo.toml --release --locked --features player --target "$other"
 stage=$(mktemp -d)
 trap 'rm -rf "$stage"' EXIT
 app="$stage/FM-1 Deck.app"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources" "$stage/deck.iconset" artifacts
 exe="$app/Contents/MacOS/fm1-deck"
-lipo -create src-tauri/target/{aarch64,x86_64}-apple-darwin/release/fm1-deck -output "$exe"
-lipo -verify_arch arm64 x86_64 "$exe"
+lipo -create src-tauri/target/release/fm1-deck "src-tauri/target/$other/release/fm1-deck" -output "$exe"
+lipo "$exe" -verify_arch arm64 x86_64
+lipo "$exe" -archs
 for size in 16 32 128 256; do
   sips -z "$size" "$size" src-tauri/icons/icon.png --out "$stage/deck.iconset/icon_${size}x${size}.png" >/dev/null
   if (( size < 256 )); then

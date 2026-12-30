@@ -550,6 +550,8 @@ fn main() {
             #[cfg(deck_hardware)]
             transfer::live::felucca_status,
             #[cfg(deck_hardware)]
+            transfer::live::felucca_project_checksums,
+            #[cfg(deck_hardware)]
             backups::choose_folder,
             catalog,
             #[cfg(deck_hardware)]
