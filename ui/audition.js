@@ -46,49 +46,145 @@ function testTick(s,ms){
  endSound(s);
  if(next)next();
 }
+Object.assign(messages,{
+ blindOn:['Вслепую','Blind test'],blindOff:['Показать названия','Reveal names'],
+ blindHint:['Порядок перемешан. Нажмите букву или послушайте всё по очереди.','Shuffled. Choose a letter or play the instruments in order.'],
+ equalize:['Выровнять громкость','Match levels'],equalHelp:['Выравнивание по среднему уровню сигнала с ограничением пиков.','Match RMS levels with a peak limit.'],
+ ownHint:['Запишите фразу в музыкальном магазине и сравните её на разных инструментах.','Record a phrase in the music store to try it on different instruments.'],
+ compareRender:['Готовим звук','Preparing audio'],playingTake:['Звучит','Playing'],
+ ownStart:['Записать свою фразу','Record your phrase']
+});
+function measureTake(left,right){
+ let power=0,peak=0;
+ for(let i=0;i<left.length;i++){
+  const a=left[i],b=right[i];
+  peak=Math.max(peak,Math.abs(a),Math.abs(b));power+=a*a+b*b;
+ }
+ const rms=Math.sqrt(power/(2*left.length));
+ if(!Number.isFinite(peak)||peak<.0005||!rms)throw Error('silent');
+ return {left,right,level:Math.min(.1/rms,.94/peak,32)};
+}
+function auditionEvents(mode){
+ if(mode==='phrase')return lastPhrase;
+ const run=testRun(mode);
+ return {duration:run.end-350,events:run.events.map(([at,key,on])=>[at,{key,on}])};
+}
+function shuffled(items){
+ const arr=items.slice();
+ for(let i=arr.length-1;i>0;i--){
+  const n=crypto.getRandomValues(new Uint32Array(1))[0]%(i+1);
+  [arr[i],arr[n]]=[arr[n],arr[i]];
+ }
+ return arr;
+}
 function comparisonPlayer(rows,box){
  const root=document.createElement('div');root.className='ear';
+ const available=rows.filter(studioEligible);
  root.innerHTML=`<div class="line"><h3>${t('hearTogether')}</h3>
   <select aria-label="${t('testChoice')}"><option value="toneTest">${t('toneTest')}</option><option value="beatTest">${t('beatTest')}</option></select>
-  <button class="on">${t('hearAll')}</button></div><div class="earKeys"></div><p role="status"></p>`;
+  <button class="on">${t('hearAll')}</button></div><div class="earKeys"></div>
+  <div class="earOptions"><button class="eye" aria-pressed="false">${t('blindOn')}</button>
+  <label title="${t('equalHelp')}"><input type="checkbox" checked>${t('equalize')}</label></div><p role="status"></p>`;
  box.before(root);
  const selector=root.querySelector('select'),group=root.querySelector('.earKeys'),all=root.querySelector('button'),status=root.querySelector('p');
- const buttons=[],available=rows.filter(studioEligible),skipped=new Set();
- const hint=t(available.length===rows.length?'auditionTip':'compareLimited');
- status.textContent=hint;
- function play(f,sequence){
-  const b=buttons[rows.indexOf(f)];
-  if(session?.button===b){endSound();return}
+ const eye=root.querySelector('.eye'),normalize=root.querySelector('input'),options=root.querySelector('.earOptions');
+ if(lastPhrase){
+  selector.add(new Option(t('phraseTitle')+' · '+phraseText(lastPhrase),'phrase'));
+  if(phraseSelected)selector.value='phrase';
+ }
+ let blind=false,order=rows.slice();
+ const cache=new Map(),buttons=new Map(),skipped=new Set();
+ const hint=()=>t(blind?'blindHint':available.length===rows.length?'auditionTip':'compareLimited');
+ const name=f=>blind?String.fromCharCode(65+order.indexOf(f)):f.name;
+ const compose=instrumentButton(options,t('ownStart'),()=>{
+  rackTab='phrase';openStudio(available[0],available);
+ });
+ compose.hidden=!available.length;compose.title=t('ownHint');
+ const loading=(s,label)=>{if(session===s)status.textContent=name(s.f)+' · '+label};
+ async function play(f,sequence){
+  const button=buttons.get(f);
+  if(session?.button===button){endSound();return}
   endSound();
   if(!root.isConnected)return;
-  b.setAttribute('aria-pressed','true');all.textContent=t('stopSound');
-  b.removeAttribute('title');delete b.dataset.failed;
-  let error=false;
-  const preview={
-   status(stage,label){status.textContent=f.name+' · '+label},
-   progress(pct){status.textContent=f.name+' · '+t('listenFetch')+' '+pct+'%'},
-   problem(msg){
-    error=true;skipped.add(f.name);b.title=msg;b.dataset.failed='true';
-    status.textContent=f.name+' · '+msg;
-   },
-   reset(){
-    b.setAttribute('aria-pressed','false');all.textContent=t('hearAll');
-    if(!error)status.textContent=hint;
-   },
-   next(){
-    const next=available[available.indexOf(f)+1];
-    if(sequence&&next&&root.isConnected)play(next,true);
-    else if(sequence)status.textContent=skipped.size?t('compareSkipped',{names:[...skipped].join(', ')}):t('compareDone');
-   }
+  button.setAttribute('aria-pressed','true');all.textContent=t('stopSound');
+  button.removeAttribute('title');delete button.dataset.failed;
+  const s=session={button,f,stage:'fetch',report:pct=>loading(s,t('listenFetch')+' '+pct+'%')};
+  s.cleanup=()=>{
+   button.setAttribute('aria-pressed','false');all.textContent=t('hearAll');
+   if(!s.done)status.textContent=hint();
   };
-  startSound(hubRecord(f)||f,null,b,preview,selector.value);
+  function complete(problem){
+   if(session!==s)return;
+   if(problem){
+    skipped.add(name(f));button.dataset.failed='true';
+    button.title=problem;loading(s,problem);
+   }else status.textContent=hint();
+   s.done=true;endSound();
+   const next=order.slice(order.indexOf(f)+1).find(studioEligible);
+   if(sequence&&next&&root.isConnected)play(next,true);
+   else if(sequence)status.textContent=skipped.size?t('compareSkipped',{names:[...skipped].join(', ')}):t('compareDone');
+  }
+  function listen(take){
+   if(session!==s)return;
+   clearTimeout(s.timeout);
+   const buffer=s.ctx.createBuffer(2,take.left.length,44100);
+   buffer.copyToChannel(take.left,0);buffer.copyToChannel(take.right,1);
+   const src=s.ctx.createBufferSource(),gain=s.ctx.createGain();
+   gain.gain.value=.24*(normalize.checked?take.level:1);
+   src.buffer=buffer;src.connect(gain);gain.connect(s.ctx.destination);
+   src.onended=()=>complete();s.playing=true;src.start();
+   loading(s,t('playingTake'));
+  }
+  try{
+   loading(s,t('compareRender'));
+   const ctx=s.ctx=new AudioContext({sampleRate:44100,latencyHint:'interactive'});
+   s.timeout=setTimeout(()=>complete(t('noEmulation')),45000);
+   await ctx.resume();if(session!==s)return;
+   if(cache.has(f))return listen(cache.get(f));
+   const [wasm,bytes]=await Promise.all([engineBytes||call('studio_engine'),previewBytes(f,s)]);
+   if(session!==s)return;
+   engineBytes=wasm;s.stage='render';
+   const url=URL.createObjectURL(new Blob(['('+fmWorker.toString()+')();'],{type:'text/javascript'}));
+   try{s.worker=new Worker(url)}finally{URL.revokeObjectURL(url)}
+   s.worker.onerror=()=>complete(t('noEmulation'));
+   s.worker.onmessage=({data})=>{
+    if(session!==s)return;
+    if(data.error)return complete(t('noEmulation'));
+    if(data.pct!=null)return loading(s,t('compareRender')+' '+data.pct+'%');
+    try{
+     const take=measureTake(data.left,data.right);cache.set(f,take);
+     s.worker.terminate();listen(take);
+    }catch{complete(t('testSilent'))}
+   };
+   s.worker.postMessage({boot:bytes,engine:wasm,bounce:auditionEvents(selector.value)});
+  }catch{complete(t('unavailable'))}
  }
- for(const [i,f] of rows.entries()){
-  const b=instrumentButton(group,'',()=>play(f,false));buttons.push(b);
-  b.innerHTML='<b>'+String.fromCharCode(65+i)+'</b>'+esc(f.name);
-  b.disabled=!studioEligible(f);b.setAttribute('aria-pressed','false');
+ function paint(){
+  group.replaceChildren();buttons.clear();
+  for(const [i,f] of order.entries()){
+   const b=instrumentButton(group,'',()=>play(f,false));buttons.set(f,b);
+   b.innerHTML='<b>'+String.fromCharCode(65+i)+'</b>'+(blind?'':esc(f.name));
+   b.disabled=!studioEligible(f);b.setAttribute('aria-pressed','false');
+  }
+  eye.textContent=t(blind?'blindOff':'blindOn');
+  eye.setAttribute('aria-pressed',String(blind));
+  root.classList.toggle('blind',blind);
+  status.textContent=hint();
  }
+ eye.disabled=available.length<2;
+ eye.onclick=()=>{
+  endSound();blind=!blind;
+  if(blind)order=shuffled(available);
+  // Preserve the shuffled letters on reveal, including for non-playable entries.
+  else order=order.concat(rows.filter(f=>!order.includes(f)));
+  paint();
+ };
  all.disabled=!available.length;selector.disabled=!available.length;
- all.onclick=()=>{skipped.clear();if(buttons.includes(session?.button))endSound();else play(available[0],true)};
- selector.onchange=()=>endSound();
+ all.onclick=()=>{
+  skipped.clear();
+  if(session?.button)endSound();else play(order.find(studioEligible),true);
+ };
+ selector.onchange=()=>{endSound();cache.clear();status.textContent=hint();phraseSelected=selector.value==='phrase'};
+ normalize.onchange=()=>endSound();
+ paint();
 }

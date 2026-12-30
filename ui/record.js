@@ -84,7 +84,7 @@ function recorder(f,box){
   else if(el('recInfo'))el('recInfo').textContent=text;
   else (el('fileStatus')||el('feedback')).textContent=text;
  }
- const saved=path=>message(t('wavSaved')+' · '+path.split('/').pop());
+ const saved=path=>message(t('wavSaved')+' · '+path.replaceAll(String.fromCharCode(92),'/').split('/').pop());
  box.querySelector('#wavFolder').onclick=()=>call('recordings_folder').catch(()=>message(t('wavOpenError')));
  function paint(){
   const samples=take?take.samples:ring.count/2;
@@ -145,6 +145,7 @@ function recorder(f,box){
   finally{finish(failed);clip.disabled=!enabled}
  };
  return {
+  clip(){return ring.read()},
   ready(){enabled=true;clip.disabled=!ring.count;update()},
   close(){enabled=false;clip.disabled=true;stop();update()},
   feed({left,right}){

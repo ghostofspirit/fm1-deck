@@ -1,5 +1,6 @@
 'use strict';
 Object.assign(messages,{
+ openStudioFile:['Открыть .fwsc или .fm1save','Open .fwsc or .fm1save'],
  shop:['Музыкальный магазин','Music store'],
  shopAbout:['Выберите инструмент и играйте. Меняйте прошивки стрелками ← →. Всё происходит в эмуляторе.','Choose an instrument to play. Use ← → to change firmware in the emulator. Your synth stays untouched.'],
  shopAll:['Все','All'],shopRecent:['Недавние','Recent'],shopSet:['Для сравнения','Comparison'],
@@ -17,7 +18,7 @@ Object.assign(messages,{
  shopPick:['Отметьте до трёх инструментов и нажмите «Сравнить».','Pick up to three instruments, then choose Compare.'],
  shopFull:['Выбраны три инструмента. Уберите один в разделе «Сравнить».','Three selected. Remove one in Compare to add another.'],
  shopKeys:['A S D F — ноты · Z X — октава','A S D F notes · Z X octave'],
- shopLimit:['Виртуальные настройки сбрасываются при смене инструмента.','Changing instruments resets virtual settings.'],
+ shopLimit:['Виртуальный синт · данные остаются на компьютере','Virtual synth · data stays on this computer'],
  shopOffline:['Сохранить для установки без сети','Keep for offline use'],
  shopEmpty:['Чтобы добавить инструмент, нажмите на сердце в каталоге или в магазине.','Use the heart on a card or in the store to add an instrument.']
 });
@@ -37,7 +38,7 @@ function shopList(f,selection){
  return [f,...playableRows(hub).filter(item=>item.id!==f.id)];
 }
 function chooseInstrument(forCompare=false){
- modal(t(forCompare?'shopListen':'shop'),`<p class="shopAbout">${t(forCompare?'shopPick':'shopAbout')}</p><div class="line shopSearch"><input type="search" id="soundFind"><button class="on" id="compareNow" hidden></button><button id="openVirtual">${t('openVirtual')}</button><input id="virtualFile" type="file" accept=".fwsc" hidden></div>
+ modal(t(forCompare?'shopListen':'shop'),`<p class="shopAbout">${t(forCompare?'shopPick':'shopAbout')}</p><div class="line shopSearch"><input type="search" id="soundFind"><button class="on" id="compareNow" hidden></button><button id="openVirtual">${t('openVirtual')}</button><input id="virtualFile" type="file" accept=".fwsc,.fm1save" hidden></div>
  <div class="deckTabs" id="shopTabs"></div><div id="fileStatus" role="status"></div><div id="tryList"></div><button hidden id="showMoreSound">${t('shopMore')}</button>`);
  const box=el('tryList'),search=el('soundFind'),file=el('virtualFile'),more=el('showMoreSound');
  let selection=[],count=0,mode='shopAll';
@@ -48,6 +49,7 @@ function chooseInstrument(forCompare=false){
  apply.hidden=!forCompare;
  apply.onclick=showComparison;
  el('openVirtual').hidden=forCompare;
+ el('openVirtual').textContent=t('openStudioFile');
  el('openVirtual').onclick=()=>file.click();
  function mark(){
   if(!forCompare)return;
@@ -61,10 +63,14 @@ function chooseInstrument(forCompare=false){
  file.onchange=async()=>{
   const item=file.files?.[0];if(!item)return;
   try{
+   if(/\.fm1save$/i.test(item.name)){
+    const copy=await importVirtual(item);
+    if(file.isConnected)openStudio(copy);return;
+   }
    if(!/\.fwsc$/i.test(item.name)||item.size<960||item.size>16000000)throw Error();
    const bytes=new Uint8Array(await item.arrayBuffer());
    if(file.isConnected)openStudio({name:item.name,bytes});
-  }catch{if(file.isConnected)el('fileStatus').textContent=t('noEmulation')}
+  }catch{if(file.isConnected)el('fileStatus').textContent=t(/\.fm1save$/i.test(item.name)?'memoryInvalid':'noEmulation')}
  };
  function append(){
   for(const f of selection.slice(count,count+30)){

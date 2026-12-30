@@ -218,3 +218,48 @@ fn wav_stream_and_clip_are_separate() {
     assert_eq!(&bytes[44..], &[1, 1, 1, 1, 1, 1, 1, 1, 2, 2, 2, 2]);
     assert_eq!(&fs::read(clip).unwrap()[44..], &[7; 12]);
 }
+
+// Session files are user exports, never input to the firmware writer.
+#[tauri::command]
+pub fn digest_bytes(request: tauri::ipc::Request<'_>) -> Result<String, String> {
+    let tauri::ipc::InvokeBody::Raw(raw) = request.body() else {
+        return Err(ERROR.into());
+    };
+    if raw.len() > 16 << 20 {
+        return Err(ERROR.into());
+    }
+    Ok(format!("{:x}", Sha256::digest(raw)))
+}
+#[tauri::command]
+pub async fn export_session(
+    app: tauri::AppHandle,
+    request: tauri::ipc::Request<'_>,
+) -> Result<String, String> {
+    let tauri::ipc::InvokeBody::Raw(raw) = request.body() else {
+        return Err(ERROR.into());
+    };
+    if raw.len() > 16 << 20 {
+        return Err(ERROR.into());
+    }
+    let bytes = raw.clone();
+    let dir = folder(&app)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        let record: Value = serde_json::from_slice(&bytes).map_err(|_| ERROR)?;
+        if record["format"] != "fm1-emulator-save" || record["version"] != 1 {
+            return Err(ERROR.into());
+        }
+        fs::create_dir_all(&dir).map_err(|_| ERROR)?;
+        let mut file = tempfile::Builder::new()
+            .prefix("FM1-")
+            .suffix(".fm1save")
+            .tempfile_in(&dir)
+            .map_err(|_| ERROR)?;
+        file.write_all(&bytes)
+            .and_then(|_| file.as_file().sync_all())
+            .map_err(|_| ERROR)?;
+        let (_, path) = file.keep().map_err(|_| ERROR)?;
+        Ok(path.to_string_lossy().into_owned())
+    })
+    .await
+    .map_err(|_| ERROR)?
+}

@@ -147,3 +147,43 @@
 /* Studio builds have no USB writer or Linux package updater. */
 .playerOnly :is(#usb,#lamp,#chip,#current,#compatible,#backups,#factory,#fromFile,#passport,.linuxSetting,#deckCheck,#deckRelease){display:none!important}
 .playerOnly #status{color:var(--accent)}
+/* One expandable row keeps the entire keyboard within reach. */
+.rack{margin:8px 0 0}
+.rackRow,.earOptions{display:flex;align-items:center;gap:4px;flex-wrap:wrap}
+.rackRow button,.earOptions button{font:600 13px/1.35 'Noto Sans',sans-serif;letter-spacing:-.12px;padding:8px 12px;color:var(--muted);background:transparent;border-radius:8px}
+.rackRow button:hover,.earOptions button:hover,.rack button:active{color:var(--ink);background:var(--hover)}
+.rackRow button[aria-expanded=true],.rack [aria-pressed=true],.earOptions button[aria-pressed=true]{color:var(--accent);background:var(--tint)}
+.rackRow [data-live=true]::before,.rackRow [data-warn=true]::before{content:'';display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--secondary);margin-right:6px;vertical-align:1px}
+#flashInfo{margin-left:auto;color:var(--muted);font-size:12px}
+#memoryState[data-warn=true]+#flashInfo{color:var(--secondary)}
+.bank{margin-top:5px;border-radius:13px;background:color-mix(in srgb,var(--bg) 70%,var(--panel));padding:12px}
+.bank .line{gap:7px}
+.bank :is(select,button){padding:8px 11px;font-size:13px;border-radius:8px;max-width:100%}
+.bank button[data-record=true]{background:#ae322e;color:#fff}
+.bank p{font-size:12px;line-height:1.55;margin:9px 0 0;color:var(--muted);text-wrap:pretty}
+.bank p:empty{display:none}
+.bank button:disabled{opacity:.5;cursor:default}
+#bank-memory button{margin:0 6px 6px 0}
+#bank-memory .lastClip{color:var(--accent);overflow-wrap:anywhere}
+.padGrid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:7px;margin-bottom:10px}
+.padGrid button{position:relative;text-align:left;overflow:hidden;padding:10px 12px 12px;display:grid;grid-template-columns:auto 1fr;align-items:center;gap:5px 9px}
+.padGrid button[data-selected=true]{box-shadow:inset 0 0 0 1px var(--accent)}
+.padGrid b{font:600 13px monospace;grid-row:span 2;color:var(--muted)}
+.padGrid span{font-weight:650;text-overflow:ellipsis;overflow:hidden;white-space:nowrap;line-height:1.3}
+.padGrid small{font:12px/1.1 'Noto Sans',sans-serif;letter-spacing:0;font-variant-numeric:tabular-nums}
+.padGrid progress{position:absolute;bottom:0;left:0;width:100%;height:4px;border:none;appearance:none;background:transparent}
+.padGrid progress::-webkit-progress-bar{background:transparent}
+.padGrid progress::-webkit-progress-value{background:var(--accent)}
+.padGrid [data-record=true] :is(b,small){color:white}
+.padTools input{width:85px;cursor:pointer;padding:0}
+.earOptions{margin-top:11px;gap:15px}
+.earOptions button{background:var(--control)}
+.earOptions label{font-size:13px;display:flex;align-items:center;gap:5px}
+.earOptions button:last-child{margin-left:auto}
+.ear.blind~*,#detail:has(.ear.blind) .compareActions{display:none!important}
+.ear.blind .earKeys button{justify-content:center;min-height:80px}
+.ear.blind .earKeys b{height:45px;min-width:45px;font-size:19px}
+.ear.blind .earOptions button:last-child{visibility:hidden}
+.earKeys button[data-failed=true]{color:var(--secondary)}
+@media(max-height:760px){.rack{margin-top:4px}.rackRow button{padding:5px 10px}.bank{padding:9px}.bank p{margin:6px 0 0}}
+@media(prefers-reduced-motion:no-preference){.rack button,.ear button{transition:background .16s,color .16s,transform .15s}.rack button:not(:disabled):active,.ear button:not(:disabled):active{transform:scale(.975)}}

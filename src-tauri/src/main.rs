@@ -522,6 +522,8 @@ fn main() {
             player_check,
             system_language,
             wave::wav_activity,
+            wave::digest_bytes,
+            wave::export_session,
             wave::wav_chunk,
             wave::recordings_folder,
             studio::midi_inputs,

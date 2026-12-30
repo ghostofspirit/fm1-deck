@@ -5,4 +5,4 @@ rustup target add wasm32-unknown-unknown
 CARGO_PROFILE_RELEASE_CODEGEN_UNITS=1 RUSTFLAGS="--remap-path-prefix=$HOME=/build -Cllvm-args=-inline-threshold=2000 -Clink-arg=--export-table -Clink-arg=--growable-table" cargo build --locked --release -p fm1-web --target wasm32-unknown-unknown
 ```
 
-Copy target/wasm32-unknown-unknown/release/fm1_web.wasm here. The interpreter only runs in a dedicated worker with no Deck IPC. Closing the player discards virtual flash.
+Copy target/wasm32-unknown-unknown/release/fm1_web.wasm here. The interpreter only runs in a dedicated worker with no Deck IPC. Deck stores stable sector changes by exact package hash. The file codec in ui/memory.js is adapted from web/persistence.js at the same revision.

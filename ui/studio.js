@@ -16,6 +16,10 @@ function endSound(s=session){
  if(!s||s!==session)return;
  session=null;
  clearInterval(s.timer);clearTimeout(s.timeout);
+ if(s.flash?.dirty){
+  s.flash.settle?.(true);
+  el('feedback').textContent=t('memoryStale');
+ }
  s.cleanup?.();s.worker?.terminate();s.ctx?.close().catch(()=>{});
  if(s.events)call('studio_input',{session:s.id,name:null,events:s.events}).catch(()=>{});
  s.preview?.reset();
@@ -85,8 +89,10 @@ async function startSound(f,ui,button,preview,mode){
   const [wasm,bytes]=await Promise.all([engineBytes||call('studio_engine'),previewBytes(f,s)]);
   if(session!==s)return;
   stage('boot',t('soundLoading'),'listenBoot');
+  const sectors=ui?await loadMemory(s,f,bytes):null;
+  if(session!==s)return;
   engineBytes=wasm;
-  const url=URL.createObjectURL(new Blob(['('+fmWorker.toString()+')();'],{type:'text/javascript'}));
+  const url=URL.createObjectURL(new Blob(['('+fmWorker.toString()+')('+saveCodec.changedSectors.toString()+');'],{type:'text/javascript'}));
   try{s.worker=new Worker(url)}finally{URL.revokeObjectURL(url)}
   s.send=m=>{if(session===s)s.worker.postMessage(m)};
   s.timeout=setTimeout(()=>fail('timeout'),12000);
@@ -101,6 +107,7 @@ async function startSound(f,ui,button,preview,mode){
    if(session!==s)return;
    if(data.error)return fail(data.error);
    if(data.ready){s.timer=setInterval(pump,9);pump();return}
+   if(s.flash)memoryUpdate(s,data);
    s.pending--;
    if(!s.playing&&data.ms>(mode||f.id==='jiant'?2700:900)){
     clearTimeout(s.timeout);s.playing=true;
@@ -123,7 +130,7 @@ async function startSound(f,ui,button,preview,mode){
    if(ui)ui.paint(data);
    pump();
   };
-  s.send({boot:bytes,engine:wasm});
+  s.send({boot:bytes,engine:wasm,sectors});
  }catch(e){fail(e)}
 }
 // Reserve the stats strip while a preview is active. The action buttons never move.
@@ -194,6 +201,7 @@ function openStudio(f,selection){
  modal(t('shop'),`<div id="studio">
   ${headMarkup(f,queue)}
   ${recMarkup()}
+  ${rackMarkup()}
   <div class="studioStage">
    <div id="soundLoad">
     <div class="soundSignal" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
@@ -242,6 +250,7 @@ function openStudio(f,selection){
    panel.inert=!ready;
    panel.setAttribute('aria-busy',String(!ready&&!failed));
    inputs.disabled=!ready;
+   box.querySelector('.rack').inert=!ready;
    overlay.hidden=ready;
    step.textContent=ready?'':label;
    badge.textContent=ready?label:'';
@@ -260,6 +269,7 @@ function openStudio(f,selection){
    meter.nextElementSibling.textContent=pct+'%';
   },
   paint(data){
+   if(session?.mix)session.mix(data);
    tape.feed(data);
    const {lcd,leds:values}=data;
    if(lcd){
@@ -275,19 +285,23 @@ function openStudio(f,selection){
   },
   bind(s){
    tape.ready();
+   s.queue=queue;
+   const rack=bindRack(s,f,box,tape);
+   bindMemory(s,f,box);
    const held=new Map();
    const note=(src,id)=>{
     const old=held.get(src);if(id===old)return;
     held.delete(src);
     if(old!=null&&![...held.values()].includes(old)){
-     s.send({key:old,on:false});pads.find(p=>+p.dataset.note===old)?.classList.remove('pressed');
+     rack.key(old,false);s.send({key:old,on:false});pads.find(p=>+p.dataset.note===old)?.classList.remove('pressed');
     }
     if(id!=null){
-     if(![...held.values()].includes(id))s.send({key:id,on:true});
+     if(![...held.values()].includes(id)){rack.key(id,true);s.send({key:id,on:true})}
      held.set(src,id);pads.find(p=>+p.dataset.note===id)?.classList.add('pressed');
     }
    };
    const down=e=>{
+    if(rack.down(e))return;
     if(e.altKey||e.ctrlKey||e.metaKey||e.target.closest('select, input, textarea, [contenteditable]'))return;
     const i=physicalKeys.indexOf(e.code);
     const id=i>=0?21+i:matrix[e.code];
@@ -297,7 +311,7 @@ function openStudio(f,selection){
    const up=e=>note(e.code);
    const release=()=>{for(const key of held.keys())note(key)};
    window.addEventListener('keydown',down);window.addEventListener('keyup',up);window.addEventListener('blur',release);
-   s.cleanup=()=>{tape.close();release();window.removeEventListener('keydown',down);window.removeEventListener('keyup',up);window.removeEventListener('blur',release)};
+   s.cleanup=()=>{rack.close();tape.close();release();window.removeEventListener('keydown',down);window.removeEventListener('keyup',up);window.removeEventListener('blur',release)};
    for(const p of pads){
     p.onpointerdown=e=>{p.setPointerCapture(e.pointerId);e.preventDefault();note(e.pointerId,+p.dataset.note)};
     p.onpointerup=p.onpointercancel=p.onlostpointercapture=e=>note(e.pointerId);
@@ -313,7 +327,9 @@ function openStudio(f,selection){
     selectedKeyboard=inputs.value;
     if(document.activeElement===inputs)box.focus({preventScroll:true});
     s.events=new window.__TAURI__.core.Channel();
-    s.events.onmessage=midi=>s.send({midi});
+    const channel=s.events;
+    channel.onmessage=midi=>{if(session===s&&s.events===channel)rack.midi(midi)};
+    rack.keyboard(inputs.value);
     for(let i=0;i<16;i++)s.send({midi:[176+i,123,0]});
     try{
      await call('studio_input',{session:s.id,name:inputs.value||null,events:s.events});

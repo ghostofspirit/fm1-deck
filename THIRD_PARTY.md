@@ -31,7 +31,7 @@ editor.c, editor_backup.c and web/fm1backup.js. Copyright (C) 2026 Leo Kuroshita
 (@kurogedelic), Hügelton Instruments. GPL-3.0-only. Deck implements a
 read-only index and exports music archives from user-supplied backups.
 
-FM-1 emulator · https://github.com/joakimeriksson/fm1-emu
+FM-1 emulator and web/persistence.js save codec · https://github.com/joakimeriksson/fm1-emu
 Commit 80943d68cb508865701e057a755be468e51d8837. Deck uses the fm1-web
 WebAssembly module and adapts web/jit.js in ui/studio-worker.js.
 No third-party firmware is included. See src-tauri/emu/README.md for the build.
