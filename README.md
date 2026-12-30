@@ -8,12 +8,12 @@
 
 **Video tour** · English · 1:36 · 1080p
 
-https://github.com/user-attachments/assets/53ceab5e-f92c-499f-b443-2892a6d69ef9
+https://github.com/user-attachments/assets/7cb5e91a-382a-4cc5-b8bc-c5fde93b9e90
 
 <details>
 <summary><strong>Смотреть на русском</strong> · 1:36 · 1080p</summary>
 
-https://github.com/user-attachments/assets/69124dab-78b9-456e-b272-c0396f060c95
+https://github.com/user-attachments/assets/0deb0d39-0318-472b-ad4a-843b4de696c0
 
 </details>
 
